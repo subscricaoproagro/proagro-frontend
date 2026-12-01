@@ -12095,9 +12095,20 @@ function gccAoMudarCulturaSafra() {
   _gccLoteId = null;
   _gccParametros = null;
   document.getElementById('gcc-status-topo').textContent = '';
+  const { cultura, safra } = gccCulturaSafra();
+  try {
+    if (cultura && safra) localStorage.setItem('gcc_cultura_safra', JSON.stringify({ cultura, safra }));
+  } catch (e) {}
 }
 
 function gccInit() {
+  try {
+    const salvo = JSON.parse(localStorage.getItem('gcc_cultura_safra') || 'null');
+    if (salvo && salvo.cultura && salvo.safra) {
+      document.getElementById('gcc-cultura').value = salvo.cultura;
+      document.getElementById('gcc-safra').value = salvo.safra;
+    }
+  } catch (e) {}
   gccMostrarEtapa('upload');
   const ufsAtuacao = document.getElementById('gcc-p-ufs-atuacao');
   if (ufsAtuacao && !ufsAtuacao.dataset.pronto) {
@@ -12169,8 +12180,6 @@ function gccMostrarEtapa(nome) {
   const tab = document.getElementById('gcc-tab-' + nome);
   if (etapa) etapa.style.display = '';
   if (tab) tab.classList.add('active');
-  const { cultura, safra } = gccCulturaSafra();
-  if (!cultura || !safra) return;
   if (nome === 'parametros') gccCarregarParametros();
   if (nome === 'revisao') gccCarregarMunicipios(1);
   if (nome === 'historico') gccCarregarHistorico();
