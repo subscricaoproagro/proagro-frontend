@@ -2038,7 +2038,7 @@
           <div class="card-header"><div class="card-title">Itens do lote</div></div>
           <div class="card-body" style="padding:0;overflow:auto;max-height:520px">
             <table class="jobs-table">
-              <thead><tr><th>#</th><th>ID Proposta</th><th>Cliente</th><th>Resultado</th><th>Status</th><th>Mensagem</th><th>Avisos</th><th>Tent.</th><th>Concluído</th><th>Ações</th></tr></thead>
+              <thead><tr><th>#</th><th>ID Proposta</th><th>ID SISSER</th><th>Cliente</th><th>Resultado</th><th>Status</th><th>Mensagem</th><th>Avisos</th><th>Tent.</th><th>Concluído</th><th>Ações</th></tr></thead>
               <tbody id="sisser-tbody-itens"></tbody>
             </table>
           </div>
@@ -2087,22 +2087,6 @@
         Enviar ao SISSER (Homologação)
       </button>
       <div id="sisser-modal-resultado" style="margin-top:16px"></div>
-    </div>
-  </div>
-</div>
-
-<div class="modal-overlay" id="modal-sisser-xml" style="align-items:flex-start;padding:20px;overflow-y:auto;background:rgba(255,255,255,0.97)">
-  <div class="modal-card" style="max-width:720px;width:100%;margin:auto">
-    <div class="modal-header" style="position:sticky;top:0;z-index:10;background:var(--white)">
-      <div class="modal-title">XML original — <span id="sisser-xml-modal-id-proposta"></span></div>
-      <button class="modal-close" onclick="closeModal('modal-sisser-xml')">✕</button>
-    </div>
-    <div class="modal-body" style="padding:20px;background:#f3f4f6">
-      <pre id="sisser-xml-modal-conteudo" style="font-family:'JetBrains Mono',monospace;font-size:12px;white-space:pre-wrap;word-break:break-word;background:var(--white);border:1px solid var(--gray100);border-radius:8px;padding:14px;max-height:65vh;overflow:auto"></pre>
-    </div>
-    <div style="padding:16px 20px;display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--gray100)">
-      <button class="btn-sm" id="sisser-xml-modal-baixar">⬇ Baixar</button>
-      <button class="btn btn-outline" onclick="closeModal('modal-sisser-xml')">Fechar</button>
     </div>
   </div>
 </div>
@@ -13918,19 +13902,22 @@ function sisserRenderTabela() {
     (!q || String(it.id_proposta).toLowerCase().includes(q) || (it.nome_cliente || '').toLowerCase().includes(q) || (it.mensagem || '').toLowerCase().includes(q)));
   const tbody = document.getElementById('sisser-tbody-itens');
   if (!linhas.length) {
-    tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;color:var(--gray600);padding:30px">${_sisserItensAtual.length ? 'Nada com esse filtro.' : 'Lote vazio.'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;color:var(--gray600);padding:30px">${_sisserItensAtual.length ? 'Nada com esse filtro.' : 'Lote vazio.'}</td></tr>`;
     return;
   }
   tbody.innerHTML = linhas.map(it => {
     let acoes = '';
+    if (it.tem_xml_original) {
+      acoes += `<a href="#" onclick="sisserVerArquivo(${it.id},'xml','${it.id_proposta}');return false" style="font-size:12px">XML</a> `;
+    }
+    if (it.tem_resposta) {
+      acoes += `<a href="#" onclick="sisserVerArquivo(${it.id},'resposta','${it.id_proposta}');return false" style="font-size:12px">Resposta</a> `;
+    }
     if (it.resultado === 'PENDENTE' && it.tem_payload_pronto) {
       acoes += `<button class="btn-sm btn-green" onclick="sisserEnviarItemDireto(${it.id})">Enviar</button> `;
       acoes += `<button class="btn-sm" title="Revisar antes de enviar" onclick="sisserAbrirItem(${it.id},'${it.id_proposta}')">Revisar</button> `;
     } else if (['PENDENTE', 'ERRO_SISSER', 'FALHA'].includes(it.resultado)) {
       acoes += `<button class="btn-sm" onclick="sisserAbrirItem(${it.id},'${it.id_proposta}')">Abrir</button> `;
-    }
-    if (it.tem_xml_original) {
-      acoes += `<button class="btn-sm" title="Ver XML original importado" onclick="sisserVerXml(${it.id},'${it.id_proposta}')">Ver XML</button> `;
     }
     if (it.resultado === 'PENDENTE') {
       acoes += `<button class="btn-sm" title="Não enviar este ID" onclick="sisserIgnorarItem(${it.id})">✕</button> `;
@@ -13945,6 +13932,7 @@ function sisserRenderTabela() {
     return `<tr>
       <td>${it.ordem + 1}</td>
       <td><b>${it.id_proposta}</b></td>
+      <td>${it.cd_proposta_mapa ? `<b style="color:var(--g600)">${it.cd_proposta_mapa}</b>` : '<span style="color:var(--gray400)">—</span>'}</td>
       <td>${it.nome_cliente || '—'}</td>
       <td><span class="badge ${SISSER_BADGE[it.resultado] || 'badge-neutral'}">${SISSER_ROT[it.resultado] || it.resultado}</span></td>
       <td>${it.status_sisser || '—'}</td>
@@ -13996,25 +13984,22 @@ async function sisserEnviarItemDireto(itemId) {
   }
 }
 
-async function sisserVerXml(itemId, idProposta) {
+async function sisserVerArquivo(itemId, tipo, idProposta) {
+  // Abre o XML/Resposta numa aba nova (igual aos links "XML"/"Resposta" do
+  // painel de referência) -- não dá pra usar <a href> direto pro backend
+  // porque a rota exige Authorization: Bearer, então busca aqui e abre o blob.
   try {
-    const res = await fetch(`${BACKEND_URL}/sisser/homologacao/itens/${itemId}/xml`, {
+    const res = await fetch(`${BACKEND_URL}/sisser/homologacao/itens/${itemId}/${tipo}`, {
       headers: { 'Authorization': `Bearer ${TOKEN}`, 'ngrok-skip-browser-warning': 'true' }
     });
     const texto = await res.text();
     if (!res.ok) throw new Error(texto || res.statusText);
-    document.getElementById('sisser-xml-modal-id-proposta').textContent = idProposta;
-    document.getElementById('sisser-xml-modal-conteudo').textContent = texto;
-    document.getElementById('sisser-xml-modal-baixar').onclick = () => {
-      const blob = new Blob([texto], { type: 'application/xml' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = `Proposta_${idProposta}.xml`; a.click();
-      URL.revokeObjectURL(url);
-    };
-    openModal('modal-sisser-xml');
+    const blob = new Blob([texto], { type: tipo === 'xml' ? 'application/xml' : 'application/json' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (e) {
-    showToast('Erro ao carregar XML: ' + e.message, 'error');
+    showToast(`Erro ao carregar ${tipo}: ` + e.message, 'error');
   }
 }
 
