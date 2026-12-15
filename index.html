@@ -2073,6 +2073,8 @@
         <div class="sr-contadores" id="sisser-contadores"></div>
         <div class="sr-barra" id="sisser-barra"></div>
         <div class="sr-acoes">
+          <button class="sr-btn sr-prim" style="width:auto" onclick="sisserEnviarPendentes()" id="sisser-btn-enviar-pendentes">▶ Enviar pendentes</button>
+          <button class="sr-btn" onclick="sisserPararEnvioPendentes()" id="sisser-btn-parar-pendentes" style="display:none">⏹ Parar</button>
           <button class="sr-btn" onclick="sisserReenviarErrosLote()">↻ Reenviar erros</button>
           <button class="sr-btn" onclick="sisserExportarLote()">⬇ Exportar Excel</button>
           <input type="text" id="sisser-filtro-texto" placeholder="Buscar ID ou cliente…" oninput="sisserRenderTabela()">
@@ -14061,6 +14063,53 @@ async function sisserEnviarItemDireto(itemId) {
     sisserCarregarDetalheLote();
     sisserCarregarLotes();
   }
+}
+
+let _sisserPararPendentes = false;
+
+async function sisserEnviarPendentes() {
+  const prontos = _sisserItensAtual.filter(it => it.resultado === 'PENDENTE' && it.tem_payload_pronto);
+  const semDados = _sisserItensAtual.filter(it => it.resultado === 'PENDENTE' && !it.tem_payload_pronto);
+  if (!prontos.length) {
+    showToast(semDados.length
+      ? `Nenhuma proposta pronta pra envio automático — ${semDados.length} pendente(s) precisam ser abertas e completadas manualmente ("Abrir").`
+      : 'Nenhuma proposta pendente neste lote.', 'warning');
+    return;
+  }
+  if (!confirm(`Enviar ${prontos.length} proposta(s) pendente(s) e prontas (uma por vez) ao SISSER (Homologação)?`)) return;
+
+  _sisserPararPendentes = false;
+  document.getElementById('sisser-btn-enviar-pendentes').disabled = true;
+  document.getElementById('sisser-btn-parar-pendentes').style.display = '';
+  sisserLog(`Iniciando envio de ${prontos.length} proposta(s) pendente(s).`);
+
+  let ok = 0, erro = 0;
+  for (let i = 0; i < prontos.length; i++) {
+    if (_sisserPararPendentes) { sisserLog('Envio em lote interrompido pelo usuário.'); break; }
+    const it = prontos[i];
+    sisserSetPill(`Enviando ${i + 1} de ${prontos.length}…`, true);
+    try {
+      const r = await sisserFetchLongo(`/sisser/homologacao/itens/${it.id}/enviar`);
+      r.resultado === 'ACEITO' ? ok++ : erro++;
+      sisserLog(`Proposta ${it.id_proposta}: ${SISSER_ROT[r.resultado] || r.resultado}${r.mensagem ? ' — ' + r.mensagem : ''}`);
+    } catch (e) {
+      erro++;
+      sisserLog(`Proposta ${it.id_proposta}: falha ao enviar — ${e.message}`);
+    }
+    await sisserCarregarDetalheLote();
+  }
+
+  document.getElementById('sisser-btn-enviar-pendentes').disabled = false;
+  document.getElementById('sisser-btn-parar-pendentes').style.display = 'none';
+  sisserSetPill('Pronto', false);
+  sisserCarregarLotes();
+  const avisoSemDados = semDados.length ? ` ${semDados.length} pendente(s) sem dados prontos precisam ser abertas manualmente.` : '';
+  showToast(`Envio em lote concluído: ${ok} aceita(s), ${erro} com erro.${avisoSemDados}`, erro ? 'warning' : 'success');
+  sisserLog(`Envio em lote concluído: ${ok} aceita(s), ${erro} erro(s).`);
+}
+
+function sisserPararEnvioPendentes() {
+  _sisserPararPendentes = true;
 }
 
 async function sisserVerArquivo(itemId, tipo, idProposta) {
