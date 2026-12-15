@@ -2091,6 +2091,22 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="modal-sisser-xml" style="align-items:flex-start;padding:20px;overflow-y:auto;background:rgba(255,255,255,0.97)">
+  <div class="modal-card" style="max-width:720px;width:100%;margin:auto">
+    <div class="modal-header" style="position:sticky;top:0;z-index:10;background:var(--white)">
+      <div class="modal-title">XML original — <span id="sisser-xml-modal-id-proposta"></span></div>
+      <button class="modal-close" onclick="closeModal('modal-sisser-xml')">✕</button>
+    </div>
+    <div class="modal-body" style="padding:20px;background:#f3f4f6">
+      <pre id="sisser-xml-modal-conteudo" style="font-family:'JetBrains Mono',monospace;font-size:12px;white-space:pre-wrap;word-break:break-word;background:var(--white);border:1px solid var(--gray100);border-radius:8px;padding:14px;max-height:65vh;overflow:auto"></pre>
+    </div>
+    <div style="padding:16px 20px;display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--gray100)">
+      <button class="btn-sm" id="sisser-xml-modal-baixar">⬇ Baixar</button>
+      <button class="btn btn-outline" onclick="closeModal('modal-sisser-xml')">Fechar</button>
+    </div>
+  </div>
+</div>
+
 <div id="page-sisser-producao" class="page-section">
   <div class="section-header">
     <div>
@@ -13913,6 +13929,9 @@ function sisserRenderTabela() {
     } else if (['PENDENTE', 'ERRO_SISSER', 'FALHA'].includes(it.resultado)) {
       acoes += `<button class="btn-sm" onclick="sisserAbrirItem(${it.id},'${it.id_proposta}')">Abrir</button> `;
     }
+    if (it.tem_xml_original) {
+      acoes += `<button class="btn-sm" title="Ver XML original importado" onclick="sisserVerXml(${it.id},'${it.id_proposta}')">Ver XML</button> `;
+    }
     if (it.resultado === 'PENDENTE') {
       acoes += `<button class="btn-sm" title="Não enviar este ID" onclick="sisserIgnorarItem(${it.id})">✕</button> `;
     }
@@ -13974,6 +13993,28 @@ async function sisserEnviarItemDireto(itemId) {
   } finally {
     sisserCarregarDetalheLote();
     sisserCarregarLotes();
+  }
+}
+
+async function sisserVerXml(itemId, idProposta) {
+  try {
+    const res = await fetch(`${BACKEND_URL}/sisser/homologacao/itens/${itemId}/xml`, {
+      headers: { 'Authorization': `Bearer ${TOKEN}`, 'ngrok-skip-browser-warning': 'true' }
+    });
+    const texto = await res.text();
+    if (!res.ok) throw new Error(texto || res.statusText);
+    document.getElementById('sisser-xml-modal-id-proposta').textContent = idProposta;
+    document.getElementById('sisser-xml-modal-conteudo').textContent = texto;
+    document.getElementById('sisser-xml-modal-baixar').onclick = () => {
+      const blob = new Blob([texto], { type: 'application/xml' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `Proposta_${idProposta}.xml`; a.click();
+      URL.revokeObjectURL(url);
+    };
+    openModal('modal-sisser-xml');
+  } catch (e) {
+    showToast('Erro ao carregar XML: ' + e.message, 'error');
   }
 }
 
