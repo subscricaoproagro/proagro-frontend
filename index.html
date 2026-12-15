@@ -2003,6 +2003,11 @@
           <textarea id="sisser-lote-ids" class="form-input" style="height:70px;font-family:'JetBrains Mono',monospace;font-size:12px" placeholder="2123&#10;2124&#10;2125"></textarea>
           <button class="btn-sm btn-green" style="width:100%;justify-content:center;margin-top:10px" onclick="sisserCriarLote()" id="sisser-btn-criar-lote">Criar lote</button>
           <p style="font-size:11px;color:var(--gray600);margin-top:8px">IDs já aceitos em lotes anteriores (Homologação) são marcados "Já aceito" e não são reenviados.</p>
+          <hr style="border:none;border-top:1px solid var(--gray100);margin:14px 0">
+          <label class="form-label">ou importe XML(s) já prontos (.xml ou .zip)</label>
+          <input type="file" id="sisser-lote-xml-arquivo" accept=".xml,.zip" class="form-input" style="padding:8px">
+          <button class="btn-sm btn-green" style="width:100%;justify-content:center;margin-top:10px" onclick="sisserImportarXml()" id="sisser-btn-importar-xml">Importar XML(s)</button>
+          <p style="font-size:11px;color:var(--gray600);margin-top:8px">Cada item já nasce com todos os campos preenchidos (sem precisar abrir o formulário) e passa por validação automática (CEP, CPF/CNPJ, processo SUSEP, CAR, coordenadas, e-mail repetido entre propostas do mesmo lote).</p>
         </div>
       </div>
       <div class="card">
@@ -2033,7 +2038,7 @@
           <div class="card-header"><div class="card-title">Itens do lote</div></div>
           <div class="card-body" style="padding:0;overflow:auto;max-height:520px">
             <table class="jobs-table">
-              <thead><tr><th>#</th><th>ID Proposta</th><th>Cliente</th><th>Resultado</th><th>Status</th><th>Mensagem</th><th>Tent.</th><th>Concluído</th><th>Ações</th></tr></thead>
+              <thead><tr><th>#</th><th>ID Proposta</th><th>Cliente</th><th>Resultado</th><th>Status</th><th>Mensagem</th><th>Avisos</th><th>Tent.</th><th>Concluído</th><th>Ações</th></tr></thead>
               <tbody id="sisser-tbody-itens"></tbody>
             </table>
           </div>
@@ -13848,6 +13853,29 @@ async function sisserCriarLote() {
   }
 }
 
+async function sisserImportarXml() {
+  const arquivoInput = document.getElementById('sisser-lote-xml-arquivo');
+  if (!arquivoInput.files.length) { showToast('Escolha um .xml ou .zip.', 'warning'); return; }
+  const fd = new FormData();
+  fd.append('arquivo', arquivoInput.files[0]);
+  const btn = document.getElementById('sisser-btn-importar-xml');
+  btn.disabled = true; btn.textContent = 'Importando...';
+  try {
+    const r = await api('POST', '/sisser/homologacao/lotes/importar-xml', fd, true);
+    showToast(`Lote #${r.lote_id} criado com ${r.total} proposta(s) prontas pra enviar.`, 'success');
+    if (r.erros_parse && r.erros_parse.length) {
+      showToast(`${r.erros_parse.length} arquivo(s) não importado(s): ${r.erros_parse.map(e => e.arquivo).join(', ')}`, 'warning');
+    }
+    arquivoInput.value = '';
+    await sisserCarregarLotes();
+    await sisserSelecionarLote(r.lote_id);
+  } catch (e) {
+    showToast('Erro ao importar XML(s): ' + e.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Importar XML(s)';
+  }
+}
+
 function sisserRenderContadores() {
   const total = _sisserItensAtual.length;
   const soma = r => r.reduce((acc, k) => acc + _sisserItensAtual.filter(it => it.resultado === k).length, 0);
@@ -13874,12 +13902,15 @@ function sisserRenderTabela() {
     (!q || String(it.id_proposta).toLowerCase().includes(q) || (it.nome_cliente || '').toLowerCase().includes(q) || (it.mensagem || '').toLowerCase().includes(q)));
   const tbody = document.getElementById('sisser-tbody-itens');
   if (!linhas.length) {
-    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--gray600);padding:30px">${_sisserItensAtual.length ? 'Nada com esse filtro.' : 'Lote vazio.'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;color:var(--gray600);padding:30px">${_sisserItensAtual.length ? 'Nada com esse filtro.' : 'Lote vazio.'}</td></tr>`;
     return;
   }
   tbody.innerHTML = linhas.map(it => {
     let acoes = '';
-    if (['PENDENTE', 'ERRO_SISSER', 'FALHA'].includes(it.resultado)) {
+    if (it.resultado === 'PENDENTE' && it.tem_payload_pronto) {
+      acoes += `<button class="btn-sm btn-green" onclick="sisserEnviarItemDireto(${it.id})">Enviar</button> `;
+      acoes += `<button class="btn-sm" title="Revisar antes de enviar" onclick="sisserAbrirItem(${it.id},'${it.id_proposta}')">Revisar</button> `;
+    } else if (['PENDENTE', 'ERRO_SISSER', 'FALHA'].includes(it.resultado)) {
       acoes += `<button class="btn-sm" onclick="sisserAbrirItem(${it.id},'${it.id_proposta}')">Abrir</button> `;
     }
     if (it.resultado === 'PENDENTE') {
@@ -13888,6 +13919,10 @@ function sisserRenderTabela() {
     if (['ERRO_SISSER', 'FALHA', 'IGNORADO'].includes(it.resultado)) {
       acoes += `<button class="btn-sm" title="Volta para pendente" onclick="sisserReenviarItem(${it.id})">↻</button>`;
     }
+    const avisos = it.avisos || [];
+    const avisosHtml = avisos.length
+      ? `<span class="badge badge-warning" title="${avisos.join(' | ').replace(/"/g, '&quot;')}">${avisos.length} aviso(s)</span>`
+      : '';
     return `<tr>
       <td>${it.ordem + 1}</td>
       <td><b>${it.id_proposta}</b></td>
@@ -13895,6 +13930,7 @@ function sisserRenderTabela() {
       <td><span class="badge ${SISSER_BADGE[it.resultado] || 'badge-neutral'}">${SISSER_ROT[it.resultado] || it.resultado}</span></td>
       <td>${it.status_sisser || '—'}</td>
       <td style="max-width:320px;white-space:normal;word-break:break-word">${it.mensagem || ''}</td>
+      <td style="max-width:160px">${avisosHtml}</td>
       <td>${it.tentativas || ''}</td>
       <td>${it.fim ? it.fim.slice(5, 16) : ''}</td>
       <td style="white-space:nowrap">${acoes}</td>
@@ -13926,6 +13962,19 @@ async function sisserReenviarItem(itemId) {
     sisserCarregarDetalheLote();
     sisserCarregarLotes();
   } catch (e) { showToast('Erro: ' + e.message, 'error'); }
+}
+
+async function sisserEnviarItemDireto(itemId) {
+  try {
+    const r = await sisserFetchLongo(`/sisser/homologacao/itens/${itemId}/enviar`);
+    const ok = r.resultado === 'ACEITO';
+    showToast(ok ? 'Proposta enviada com sucesso ao SISSER (Homologação).' : `${SISSER_ROT[r.resultado] || r.resultado}${r.mensagem ? ' — ' + r.mensagem : ''}`, ok ? 'success' : 'error');
+  } catch (e) {
+    showToast('Erro ao enviar: ' + e.message, 'error');
+  } finally {
+    sisserCarregarDetalheLote();
+    sisserCarregarLotes();
+  }
 }
 
 async function sisserExportarLote() {
@@ -14024,16 +14073,17 @@ function sisserColetarCampos(lista) {
   return obj;
 }
 
-async function sisserFetchLongo(path, body) {
+async function sisserFetchLongo(path, body = null) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 90000);
   try {
-    const res = await fetch(`${BACKEND_URL}${path}`, {
+    const opts = {
       method: 'POST',
-      headers: { 'Authorization': `Bearer ${TOKEN}`, 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
-      body: JSON.stringify(body),
+      headers: { 'Authorization': `Bearer ${TOKEN}`, 'ngrok-skip-browser-warning': 'true' },
       signal: controller.signal,
-    });
+    };
+    if (body !== null) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+    const res = await fetch(`${BACKEND_URL}${path}`, opts);
     clearTimeout(timer);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || res.statusText);
