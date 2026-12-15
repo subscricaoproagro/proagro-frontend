@@ -101,6 +101,7 @@
   .form-group{margin-bottom:20px}
   .form-label{display:block;font-size:12px;font-weight:500;color:var(--gray600);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px}
   .form-input{width:100%;padding:12px 16px;border:1.5px solid var(--gray200);border-radius:var(--r-md);font-family:'DM Sans',sans-serif;font-size:15px;color:var(--gray900);background:#fff;transition:border-color .2s,box-shadow .2s;outline:none}
+  .sisser-campo-faltante{border-color:#f59e0b;background:#fffbeb}
   .form-input:focus{border-color:var(--g500);box-shadow:0 0 0 3px rgba(45,138,85,.12)}
   .form-input::placeholder{color:var(--gray400)}
   [contenteditable="true"][data-placeholder]:empty::before{content:attr(data-placeholder);color:var(--gray400);pointer-events:none}
@@ -129,6 +130,12 @@
   .sidebar-icon{flex-shrink:0;width:18px;display:flex;align-items:center;justify-content:center}
   .sidebar-label{overflow:hidden;text-overflow:ellipsis}
   .sidebar.collapsed .sidebar-label{display:none}
+  .topbar-group-toggle{justify-content:flex-start}
+  .topbar-group-chevron{margin-left:auto;flex-shrink:0;transition:transform .15s;font-size:10px;opacity:.6}
+  .topbar-group-toggle.open .topbar-group-chevron{transform:rotate(90deg)}
+  .topbar-submenu{display:flex;flex-direction:column}
+  .topbar-submenu .topbar-subitem{padding-left:34px}
+  .sidebar.collapsed .topbar-submenu{display:none !important}
   .esg-sino-alerta{flex-shrink:0;margin-left:auto;color:var(--red);display:flex;align-items:center;justify-content:center;transform-origin:top center;animation:esg-sino-balancar 2.4s ease-in-out infinite}
   .sidebar.collapsed .esg-sino-alerta{position:absolute;top:4px;right:4px;margin-left:0}
   @keyframes esg-sino-balancar{
@@ -467,6 +474,13 @@
       <button class="topbar-btn" id="painel-comercial-btn" onclick="showPage('painel-comercial')" style="display:none"><span class="sidebar-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg></span><span class="sidebar-label">Painel Comercial</span></button>
       <button class="topbar-btn" id="gcc-btn" onclick="showPage('gerador-condicoes-comerciais');gccInit()" style="display:none"><span class="sidebar-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.41 20.59a2 2 0 0 1-2.82 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"/><circle cx="7" cy="7" r="1"/></svg></span><span class="sidebar-label">Gerador de Condições Comerciais</span></button>
       <button class="topbar-btn" id="gerar-drafts-btn" onclick="showPage('gerar-drafts');gdInit()" style="display:none"><span class="sidebar-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg></span><span class="sidebar-label">Gerar Drafts</span></button>
+      <div id="sisser-menu-group" style="display:none">
+        <button class="topbar-btn topbar-group-toggle" id="sisser-menu-toggle" onclick="toggleSisserMenu()"><span class="sidebar-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V9l7-5 7 5v12"/><path d="M9 9h.01M9 13h.01M9 17h.01M15 9h.01M15 13h.01M15 17h.01"/></svg></span><span class="sidebar-label">Envio de Subvenção Federal</span><span class="topbar-group-chevron">▶</span></button>
+        <div class="topbar-submenu" id="sisser-menu-children" style="display:none">
+          <button class="topbar-btn topbar-subitem" id="sisser-homologacao-btn" onclick="showPage('sisser-homologacao');sisserHomologInit()" style="display:none"><span class="sidebar-label">Homologação</span></button>
+          <button class="topbar-btn topbar-subitem" id="sisser-producao-btn" onclick="showPage('sisser-producao')" style="display:none"><span class="sidebar-label">Produção</span></button>
+        </div>
+      </div>
     </nav>
   </aside>
   <div class="main-wrap">
@@ -1955,6 +1969,109 @@
       <div class="card-body">
         <div id="gcc-historico-lista"><div class="mc-empty">Carregando…</div></div>
       </div>
+    </div>
+  </div>
+</div>
+
+<div id="page-sisser-homologacao" class="page-section">
+  <div class="section-header">
+    <div>
+      <div class="section-title">Envio de Subvenção Federal — Homologação</div>
+      <div class="section-sub">Envia o serviço "Enviar Proposta" ao SISSER (MAPA) no ambiente de teste (Homologação). Busque uma proposta já existente na Gestão de Propostas, confira/complete os dados e envie.</div>
+    </div>
+  </div>
+
+  <div id="sisser-aviso-config" class="badge badge-warning" style="display:none;margin-bottom:16px">
+    Credenciais do SISSER Homologação ainda não configuradas no servidor (.env: SISSER_HOMOLOG_USER / SISSER_HOMOLOG_SENHA). O envio vai falhar até isso ser configurado.
+  </div>
+
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-header"><div class="card-title">1. Buscar proposta</div></div>
+    <div class="card-body">
+      <label class="form-label">Nome do cliente, CPF/CNPJ ou nº da proposta</label>
+      <input type="text" id="sisser-busca-input" class="form-input" placeholder="Digite ao menos 2 caracteres..." oninput="sisserBuscarDebounce()">
+      <div id="sisser-busca-resultados" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  <div id="sisser-form-wrap" style="display:none">
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-header"><div class="card-title">Contexto da proposta</div></div>
+      <div class="card-body" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;font-size:13px">
+        <div><div style="color:var(--gray600)">Município/UF</div><div id="sisser-ctx-municipio" style="font-weight:600">—</div></div>
+        <div><div style="color:var(--gray600)">Cultura/Safra</div><div id="sisser-ctx-cultura" style="font-weight:600">—</div></div>
+        <div><div style="color:var(--gray600)">Status envio federal atual</div><div id="sisser-ctx-status" style="font-weight:600">—</div></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-header"><div class="card-title">2. Dados da proposta e do segurado</div></div>
+      <div class="card-body" id="sisser-campos-segurado" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px"></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-header"><div class="card-title">3. Propriedade e localização</div></div>
+      <div class="card-body" id="sisser-campos-propriedade" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px"></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-header"><div class="card-title">4. Valores, cultura e cobertura</div></div>
+      <div class="card-body" id="sisser-campos-valores" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px"></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-header">
+        <div class="card-title">5. Unidade segurada — Código(s) do CAR</div>
+        <button class="btn-sm" onclick="sisserAdicionarCar()">+ Adicionar CAR</button>
+      </div>
+      <div class="card-body">
+        <p style="font-size:12px;color:var(--gray600);margin-bottom:10px">Formato esperado pelo SISSER: UF + 7 dígitos + 32 caracteres alfanuméricos (41 no total). Máximo de 5 por unidade segurada, sem repetir.</p>
+        <div id="sisser-lista-car"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-header">
+        <div class="card-title">6. Coberturas</div>
+        <button class="btn-sm" onclick="sisserAdicionarCobertura()">+ Adicionar cobertura</button>
+      </div>
+      <div class="card-body">
+        <div id="sisser-lista-cobertura"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-header"><div class="card-title">7. Enviar</div></div>
+      <div class="card-body">
+        <button class="btn-sm btn-green" style="width:100%;padding:12px;justify-content:center;border-radius:var(--r-md)" onclick="sisserEnviarHomologacao()" id="sisser-btn-enviar">
+          Enviar proposta ao SISSER (Homologação)
+        </button>
+        <div id="sisser-resultado" style="margin-top:16px"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-header"><div class="card-title">Histórico de envios desta proposta</div></div>
+      <div class="card-body" id="sisser-historico"></div>
+    </div>
+  </div>
+</div>
+
+<div id="page-sisser-producao" class="page-section">
+  <div class="section-header">
+    <div>
+      <div class="section-title">Envio de Subvenção Federal — Produção</div>
+      <div class="section-sub">Envio real ao SISSER (MAPA), ambiente de Produção.</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-body" style="text-align:center;padding:40px 20px;color:var(--gray600)">
+      <div style="font-size:15px;font-weight:600;margin-bottom:8px">Ainda não habilitado</div>
+      <p style="font-size:13px;max-width:480px;margin:0 auto">
+        Esta primeira versão do envio ao SISSER cobre só o ambiente de Homologação, a pedido do usuário.
+        Produção será habilitada depois, quando houver credencial/URL de Produção configuradas e confirmação
+        de que o IP do servidor está cadastrado no MAPA para o serviço "Enviar Proposta".
+      </p>
     </div>
   </div>
 </div>
@@ -3489,6 +3606,8 @@ async function enterApp() {
   ['dashboard-btn', 'nova-analise-btn', 'solicitacoes-btn', 'assistente-btn', 'monitoramento-btn', 'extrator-btn']
     .forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
 
+  atualizarGrupoSisser();
+
   // ── PÁGINA INICIAL (determinística, antes de qualquer carregamento que possa falhar) ──
   // Admin ia pro Dashboard por padrão -- mas o menu Dashboard foi retirado
   // de circulação (2026-11-24), então ficar "preso" lá sem conseguir
@@ -3689,6 +3808,8 @@ function showPage(page) {
     'painel-comercial':    'painel-comercial-btn',
     'gerador-condicoes-comerciais': 'gcc-btn',
     'gerar-drafts':        'gerar-drafts-btn',
+    'sisser-homologacao':  'sisser-homologacao-btn',
+    'sisser-producao':     'sisser-producao-btn',
   };
   // Remove active de todos primeiro, depois aplica só no correto
   Object.values(pageToBtn).forEach(id => {
@@ -3699,6 +3820,13 @@ function showPage(page) {
   if (btnId) {
     const btn = document.getElementById(btnId);
     if (btn) btn.classList.add('active');
+  }
+  if (page === 'sisser-homologacao' || page === 'sisser-producao') {
+    const children = document.getElementById('sisser-menu-children');
+    const toggle = document.getElementById('sisser-menu-toggle');
+    if (children) children.style.display = 'flex';
+    if (toggle) toggle.classList.add('open');
+    try { localStorage.setItem('sisserMenuAberto', '1'); } catch(e) {}
   }
   if(page === 'historico') { carregarJobs(); carregarAvisosCeEmail(); }
   if(page === 'admin') {
@@ -5154,6 +5282,8 @@ const _PG = {
   'sinistros':     { label: 'Painel de Sinistros',    btn: 'sinistros-btn'     },
   'gerador-condicoes-comerciais': { label: 'Gerador de Condições Comerciais', btn: 'gcc-btn' },
   'gerar-drafts':  { label: 'Gerar Drafts',              btn: 'gerar-drafts-btn' },
+  'sisser-homologacao': { label: 'Envio de Subvenção Federal — Homologação', btn: 'sisser-homologacao-btn' },
+  'sisser-producao':    { label: 'Envio de Subvenção Federal — Produção',    btn: 'sisser-producao-btn' },
 };
 const _PG_DEFAULTS = {
   admin:      Object.keys(_PG),
@@ -5191,6 +5321,31 @@ function mcAplicarPaginas(paginas, redirecionar = true) {
   if (primeiro === 'monitoramento') { if(typeof abrirMonitoramento==='function') setTimeout(abrirMonitoramento,100); }
   else if (primeiro === 'ce')       showPage('condicao-especial');
   else if (_PG[primeiro])           showPage(primeiro);
+}
+
+// Grupo "Envio de Subvenção Federal" (SISSER) -- só aparece se o usuário tem
+// acesso a pelo menos um dos dois sub-itens (Homologação/Produção); o grupo
+// em si não é um _PG (não tem página própria), só um agrupador visual.
+function atualizarGrupoSisser() {
+  const grupo = document.getElementById('sisser-menu-group');
+  if (!grupo) return;
+  const homologVisivel = document.getElementById('sisser-homologacao-btn')?.style.display !== 'none';
+  const producaoVisivel = document.getElementById('sisser-producao-btn')?.style.display !== 'none';
+  grupo.style.display = (homologVisivel || producaoVisivel) ? '' : 'none';
+  let aberto = false;
+  try { aberto = localStorage.getItem('sisserMenuAberto') === '1'; } catch(e) {}
+  const children = document.getElementById('sisser-menu-children');
+  const toggle = document.getElementById('sisser-menu-toggle');
+  if (children) children.style.display = aberto ? 'flex' : 'none';
+  if (toggle) toggle.classList.toggle('open', aberto);
+}
+function toggleSisserMenu() {
+  const children = document.getElementById('sisser-menu-children');
+  const toggle = document.getElementById('sisser-menu-toggle');
+  const aberto = children.style.display !== 'none';
+  children.style.display = aberto ? 'none' : 'flex';
+  toggle.classList.toggle('open', !aberto);
+  try { localStorage.setItem('sisserMenuAberto', aberto ? '0' : '1'); } catch(e) {}
 }
 
 // Inicializa checkboxes ao abrir o modal de convite
@@ -13504,6 +13659,275 @@ async function carregarHistoricoPreAnalise() {
     }).join('');
   } catch (e) {
     tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#b91c1c;padding:40px">Erro ao carregar: ${e.message}</td></tr>`;
+  }
+}
+
+// ══════════════════════════════════════════
+// SISSER — Envio de Subvenção Federal (serviço "Enviar Proposta", ambiente
+// Homologação). Busca proposta já existente em Gestão de Propostas, confere/
+// completa campos que o SISSER exige e que não existem no nosso banco, e
+// envia pro SISSER (módulo isolado sisser.py no backend). A pedido do
+// usuário (2026-12-15): só Homologação nesta primeira versão.
+// ══════════════════════════════════════════
+const SISSER_CAMPOS_SEGURADO = [
+  ['nrProposta', 'Nº da proposta (seguradora)', 'text'],
+  ['dtProposta', 'Data da proposta (dd/mm/aaaa)', 'text'],
+  ['dtInicioVigencia', 'Início da vigência (dd/mm/aaaa)', 'text'],
+  ['dtFimVigencia', 'Fim da vigência (dd/mm/aaaa)', 'text'],
+  ['nrProcessoSusep', 'Nº do processo SUSEP', 'text'],
+  ['nmSegurado', 'Nome do segurado', 'text'],
+  ['nmEmail', 'E-mail do segurado', 'text'],
+  ['nrCpfCnpjSegurado', 'CPF/CNPJ do segurado (só números)', 'text'],
+  ['nrTelefoneSegurado', 'Telefone do segurado', 'text'],
+  ['nrCepSegurado', 'CEP do segurado', 'text'],
+  ['txComplementoEnderecoSegurado', 'Complemento do endereço do segurado', 'text'],
+  ['nrComplementoSegurado', 'Número do complemento (segurado)', 'text'],
+];
+const SISSER_CAMPOS_PROPRIEDADE = [
+  ['nmPropriedade', 'Nome da propriedade', 'text'],
+  ['nrCepPropriedade', 'CEP da propriedade', 'text'],
+  ['txComplementoEnderecoPropriedade', 'Complemento do endereço da propriedade', 'text'],
+  ['nrComplementoPropriedade', 'Número do complemento (propriedade)', 'text'],
+  ['nrDecimalLatitude', 'Latitude (decimal)', 'number'],
+  ['nrDecimalLongitude', 'Longitude (decimal)', 'number'],
+];
+const SISSER_CAMPOS_VALORES = [
+  ['cdAtividadeBacen', 'Código BACEN da cultura', 'text'],
+  ['nrAreaTotal', 'Área total segurada (ha)', 'number'],
+  ['nrProdutividadeSegurada', 'Produtividade segurada (kg/ha)', 'number'],
+  ['nrProdutividadeEstimada', 'Produtividade estimada (kg/ha)', 'number'],
+  ['vlLimiteGarantia', 'Limite de garantia — LMG (R$)', 'number'],
+  ['vlPremio', 'Prêmio líquido (R$)', 'number'],
+  ['vlSubvencaoFederal', 'Subvenção federal (R$)', 'number'],
+  ['peNivelCobertura', 'Nível de cobertura (%, inteiro)', 'number'],
+  ['cdClassificacaoProduto', 'Código de classificação do produto', 'text'],
+  ['idProgramaSubvencao', 'Identificador do programa de subvenção', 'text'],
+];
+
+let _sisserPropostaAtual = null;
+let _sisserCars = [];
+let _sisserCoberturas = [];
+let _sisserBuscaTimer = null;
+
+async function sisserHomologInit() {
+  document.getElementById('sisser-form-wrap').style.display = 'none';
+  document.getElementById('sisser-busca-input').value = '';
+  document.getElementById('sisser-busca-resultados').innerHTML = '';
+  _sisserPropostaAtual = null;
+  try {
+    const st = await api('GET', '/sisser/status');
+    document.getElementById('sisser-aviso-config').style.display = st.homologacao_configurado ? 'none' : '';
+  } catch (e) { /* best-effort */ }
+}
+
+function sisserBuscarDebounce() {
+  clearTimeout(_sisserBuscaTimer);
+  _sisserBuscaTimer = setTimeout(sisserBuscar, 400);
+}
+
+async function sisserBuscar() {
+  const q = document.getElementById('sisser-busca-input').value.trim();
+  const wrap = document.getElementById('sisser-busca-resultados');
+  if (q.length < 2) { wrap.innerHTML = ''; return; }
+  try {
+    const r = await api('GET', '/sisser/propostas/buscar?q=' + encodeURIComponent(q));
+    if (!r.length) { wrap.innerHTML = '<div style="font-size:13px;color:var(--gray600);padding:8px">Nenhuma proposta encontrada.</div>'; return; }
+    wrap.innerHTML = r.map(p => `
+      <div style="padding:10px 12px;border:1px solid var(--gray100);border-radius:8px;margin-bottom:6px;cursor:pointer" onclick="sisserSelecionarProposta(${p.id_proposta})">
+        <div style="font-weight:600;font-size:13px">${p.nome_cliente || '—'} <span style="font-weight:400;color:var(--gray600)">· ${p.cpf_cnpj || ''}</span></div>
+        <div style="font-size:12px;color:var(--gray600)">Proposta ${p.id_proposta} · ${p.municipio || ''}/${p.uf || ''} · ${p.cultura || ''} ${p.safra || ''} · status federal: ${p.status_envio_federal || '—'}</div>
+      </div>`).join('');
+  } catch (e) {
+    wrap.innerHTML = `<div style="font-size:13px;color:var(--red)">Erro ao buscar: ${e.message}</div>`;
+  }
+}
+
+function sisserRenderCampos(containerId, lista, prefill, faltantes) {
+  const el = document.getElementById(containerId);
+  el.innerHTML = lista.map(([id, label, tipo]) => {
+    const valor = prefill[id];
+    const falta = faltantes.includes(id) || valor === null || valor === undefined || valor === '';
+    return `<div>
+      <label class="form-label">${label}${falta ? ' *' : ''}</label>
+      <input type="${tipo === 'number' ? 'number' : 'text'}" ${tipo === 'number' ? 'step="any"' : ''} class="form-input${falta ? ' sisser-campo-faltante' : ''}" id="sisser-campo-${id}" value="${valor !== null && valor !== undefined ? valor : ''}">
+    </div>`;
+  }).join('');
+}
+
+async function sisserSelecionarProposta(idProposta) {
+  try {
+    const r = await api('GET', `/sisser/propostas/${idProposta}/prefill`);
+    _sisserPropostaAtual = idProposta;
+    _sisserCars = [];
+    _sisserCoberturas = [];
+    document.getElementById('sisser-busca-resultados').innerHTML = '';
+    document.getElementById('sisser-busca-input').value = '';
+    document.getElementById('sisser-form-wrap').style.display = '';
+    document.getElementById('sisser-ctx-municipio').textContent = `${r.prefill._municipio || '—'} / ${r.prefill._uf || '—'}`;
+    document.getElementById('sisser-ctx-cultura').textContent = `${r.prefill._cultura || '—'} ${r.prefill._safra || ''}`;
+    document.getElementById('sisser-ctx-status').textContent = r.prefill._status_envio_federal || '—';
+    sisserRenderCampos('sisser-campos-segurado', SISSER_CAMPOS_SEGURADO, r.prefill, r.campos_faltantes);
+    sisserRenderCampos('sisser-campos-propriedade', SISSER_CAMPOS_PROPRIEDADE, r.prefill, r.campos_faltantes);
+    sisserRenderCampos('sisser-campos-valores', SISSER_CAMPOS_VALORES, r.prefill, r.campos_faltantes);
+    sisserRenderCarsECoberturas();
+    document.getElementById('sisser-resultado').innerHTML = '';
+    sisserCarregarHistorico();
+    const wrapEl = document.getElementById('sisser-form-wrap');
+    window.scrollTo({ top: wrapEl.offsetTop - 80, behavior: 'smooth' });
+  } catch (e) {
+    showToast('Erro ao carregar proposta: ' + e.message, 'error');
+  }
+}
+
+function sisserAdicionarCar() {
+  if (_sisserCars.length >= 5) { showToast('Máximo de 5 códigos de CAR por unidade segurada.', 'error'); return; }
+  _sisserCars.push('');
+  sisserRenderCarsECoberturas();
+}
+function sisserRemoverCar(i) { _sisserCars.splice(i, 1); sisserRenderCarsECoberturas(); }
+function sisserAdicionarCobertura() {
+  _sisserCoberturas.push({ cdEventoCobertura: '', peFranquia: '', vlLimiteMaximoIndenizacao: '' });
+  sisserRenderCarsECoberturas();
+}
+function sisserRemoverCobertura(i) { _sisserCoberturas.splice(i, 1); sisserRenderCarsECoberturas(); }
+
+function sisserRenderCarsECoberturas() {
+  if (!_sisserCars.length) _sisserCars.push('');
+  const carWrap = document.getElementById('sisser-lista-car');
+  carWrap.innerHTML = _sisserCars.map((v, i) => `
+    <div style="display:flex;gap:8px;margin-bottom:8px">
+      <input type="text" class="form-input" maxlength="41" placeholder="Ex.: UF + 7 dígitos + 32 caracteres" value="${v}" oninput="_sisserCars[${i}]=this.value.toUpperCase().trim()">
+      <button class="btn-sm" onclick="sisserRemoverCar(${i})">✕</button>
+    </div>`).join('');
+
+  if (!_sisserCoberturas.length) _sisserCoberturas.push({ cdEventoCobertura: '', peFranquia: '', vlLimiteMaximoIndenizacao: '' });
+  const covWrap = document.getElementById('sisser-lista-cobertura');
+  covWrap.innerHTML = _sisserCoberturas.map((c, i) => `
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;margin-bottom:8px;align-items:end">
+      <div><label class="form-label">Código do evento</label><input type="text" class="form-input" value="${c.cdEventoCobertura}" oninput="_sisserCoberturas[${i}].cdEventoCobertura=this.value.trim()"></div>
+      <div><label class="form-label">Franquia (%)</label><input type="number" step="any" class="form-input" value="${c.peFranquia}" oninput="_sisserCoberturas[${i}].peFranquia=this.value"></div>
+      <div><label class="form-label">LMI (R$)</label><input type="number" step="any" class="form-input" value="${c.vlLimiteMaximoIndenizacao}" oninput="_sisserCoberturas[${i}].vlLimiteMaximoIndenizacao=this.value"></div>
+      <button class="btn-sm" onclick="sisserRemoverCobertura(${i})">✕</button>
+    </div>`).join('');
+}
+
+function sisserColetarCampos(lista) {
+  const obj = {};
+  lista.forEach(([id]) => {
+    const el = document.getElementById('sisser-campo-' + id);
+    if (!el) return;
+    const v = el.value.trim();
+    obj[id] = v === '' ? null : v;
+  });
+  return obj;
+}
+
+async function sisserFetchLongo(path, body) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 90000);
+  try {
+    const res = await fetch(`${BACKEND_URL}${path}`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${TOKEN}`, 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || res.statusText);
+    return data;
+  } catch (e) {
+    clearTimeout(timer);
+    if (e.name === 'AbortError') throw new Error('Servidor/SISSER demorou para responder.');
+    throw e;
+  }
+}
+
+async function sisserEnviarHomologacao() {
+  if (!_sisserPropostaAtual) return;
+  const seg = sisserColetarCampos(SISSER_CAMPOS_SEGURADO);
+  const prop = sisserColetarCampos(SISSER_CAMPOS_PROPRIEDADE);
+  const val = sisserColetarCampos(SISSER_CAMPOS_VALORES);
+
+  const cars = _sisserCars.map(c => (c || '').trim()).filter(Boolean);
+  const coberturas = _sisserCoberturas
+    .filter(c => (c.cdEventoCobertura || '').trim())
+    .map(c => ({
+      cdEventoCobertura: c.cdEventoCobertura.trim(),
+      peFranquia: (c.peFranquia === '' || c.peFranquia === null || c.peFranquia === undefined) ? null : Number(c.peFranquia),
+      vlLimiteMaximoIndenizacao: (c.vlLimiteMaximoIndenizacao === '' || c.vlLimiteMaximoIndenizacao === null || c.vlLimiteMaximoIndenizacao === undefined) ? null : Number(c.vlLimiteMaximoIndenizacao),
+    }));
+
+  const obrigatoriosSeg = ['nrProposta', 'dtProposta', 'dtInicioVigencia', 'dtFimVigencia', 'nrProcessoSusep', 'nmSegurado',
+    'nrCpfCnpjSegurado', 'nrTelefoneSegurado', 'nrCepSegurado', 'txComplementoEnderecoSegurado', 'nrComplementoSegurado'];
+  for (const campo of obrigatoriosSeg) {
+    if (!seg[campo]) { showToast(`Preencha o campo obrigatório: ${campo}`, 'error'); return; }
+  }
+  const obrigatoriosProp = ['nmPropriedade', 'nrCepPropriedade', 'txComplementoEnderecoPropriedade', 'nrComplementoPropriedade', 'nrDecimalLatitude', 'nrDecimalLongitude'];
+  for (const campo of obrigatoriosProp) {
+    if (!prop[campo]) { showToast(`Preencha o campo obrigatório: ${campo}`, 'error'); return; }
+  }
+  if (!val.cdAtividadeBacen || !val.nrAreaTotal || !val.vlLimiteGarantia || !val.vlPremio || val.vlSubvencaoFederal === null || !val.peNivelCobertura) {
+    showToast('Preencha os campos obrigatórios de valores/cultura.', 'error'); return;
+  }
+  if (!cars.length) { showToast('Informe ao menos um código de CAR.', 'error'); return; }
+
+  const body = {
+    id_proposta: _sisserPropostaAtual,
+    nrProposta: seg.nrProposta, dtProposta: seg.dtProposta,
+    dtInicioVigencia: seg.dtInicioVigencia, dtFimVigencia: seg.dtFimVigencia,
+    nrProcessoSusep: seg.nrProcessoSusep, nmSegurado: seg.nmSegurado, nmEmail: seg.nmEmail,
+    nrCpfCnpjSegurado: (seg.nrCpfCnpjSegurado || '').replace(/\D/g, ''),
+    nrTelefoneSegurado: seg.nrTelefoneSegurado, nrCepSegurado: (seg.nrCepSegurado || '').replace(/\D/g, ''),
+    txComplementoEnderecoSegurado: seg.txComplementoEnderecoSegurado, nrComplementoSegurado: seg.nrComplementoSegurado,
+    nmPropriedade: prop.nmPropriedade, nrCepPropriedade: (prop.nrCepPropriedade || '').replace(/\D/g, ''),
+    txComplementoEnderecoPropriedade: prop.txComplementoEnderecoPropriedade, nrComplementoPropriedade: prop.nrComplementoPropriedade,
+    nrDecimalLatitude: Number(prop.nrDecimalLatitude), nrDecimalLongitude: Number(prop.nrDecimalLongitude),
+    cdAtividadeBacen: val.cdAtividadeBacen, nrAreaTotal: Number(val.nrAreaTotal),
+    nrProdutividadeSegurada: val.nrProdutividadeSegurada ? Number(val.nrProdutividadeSegurada) : null,
+    nrProdutividadeEstimada: val.nrProdutividadeEstimada ? Number(val.nrProdutividadeEstimada) : null,
+    vlLimiteGarantia: Number(val.vlLimiteGarantia), vlPremio: Number(val.vlPremio),
+    vlSubvencaoFederal: Number(val.vlSubvencaoFederal), peNivelCobertura: Number(val.peNivelCobertura),
+    cdClassificacaoProduto: val.cdClassificacaoProduto, idProgramaSubvencao: val.idProgramaSubvencao,
+    unidadesSeguradas: [{ nrArea: Number(val.nrAreaTotal), nrCar: cars, coberturas }],
+  };
+
+  const btn = document.getElementById('sisser-btn-enviar');
+  btn.disabled = true; btn.textContent = 'Enviando...';
+  const resWrap = document.getElementById('sisser-resultado');
+  resWrap.innerHTML = '';
+  try {
+    const r = await sisserFetchLongo('/sisser/homologacao/enviar-proposta', body);
+    const ok = r.resultado && r.resultado.sucesso;
+    const mensagens = (r.resultado && r.resultado.mensagens) || [];
+    resWrap.innerHTML = `
+      <div class="badge ${ok ? 'badge-success' : 'badge-error'}" style="margin-bottom:10px">
+        ${ok ? 'Sucesso' : 'Erro'} · HTTP ${r.status_http ?? '—'} ${r.resultado && r.resultado.cdProposta ? '· cdProposta MAPA: ' + r.resultado.cdProposta : ''}
+      </div>
+      ${mensagens.length ? `<ul style="font-size:13px;margin:0;padding-left:18px">${mensagens.map(m => `<li>${m.codigo ? m.codigo + ' — ' : ''}${m.descricao || JSON.stringify(m)}</li>`).join('')}</ul>` : ''}
+      <details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;color:var(--gray600)">Ver payload enviado</summary><pre style="font-size:11px;white-space:pre-wrap;background:var(--gray50);padding:10px;border-radius:8px;margin-top:8px">${JSON.stringify(r.payload_enviado, null, 2)}</pre></details>
+    `;
+    showToast(ok ? 'Proposta enviada com sucesso ao SISSER (Homologação).' : 'SISSER retornou erro — confira as mensagens.', ok ? 'success' : 'error');
+    sisserCarregarHistorico();
+  } catch (e) {
+    resWrap.innerHTML = `<div class="badge badge-error">Falha na chamada: ${e.message}</div>`;
+    showToast('Erro ao enviar: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Enviar proposta ao SISSER (Homologação)';
+  }
+}
+
+async function sisserCarregarHistorico() {
+  if (!_sisserPropostaAtual) return;
+  const el = document.getElementById('sisser-historico');
+  try {
+    const r = await api('GET', `/sisser/homologacao/historico?id_proposta=${_sisserPropostaAtual}`);
+    if (!r.length) { el.innerHTML = '<div style="font-size:13px;color:var(--gray600)">Nenhum envio registrado ainda para esta proposta.</div>'; return; }
+    el.innerHTML = `<table class="jobs-table"><thead><tr><th>Data</th><th>Usuário</th><th>Resultado</th><th>cdProposta MAPA</th></tr></thead><tbody>
+      ${r.map(h => `<tr><td>${formatDate ? formatDate(h.criado_em) : h.criado_em}</td><td>${h.usuario_email || '—'}</td><td>${h.sucesso ? '✅ Sucesso' : '❌ Erro'}</td><td>${h.cd_proposta_mapa || '—'}</td></tr>`).join('')}
+    </tbody></table>`;
+  } catch (e) {
+    el.innerHTML = `<div style="font-size:13px;color:var(--red)">Erro ao carregar histórico: ${e.message}</div>`;
   }
 }
 
