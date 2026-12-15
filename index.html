@@ -102,6 +102,13 @@
   .form-label{display:block;font-size:12px;font-weight:500;color:var(--gray600);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px}
   .form-input{width:100%;padding:12px 16px;border:1.5px solid var(--gray200);border-radius:var(--r-md);font-family:'DM Sans',sans-serif;font-size:15px;color:var(--gray900);background:#fff;transition:border-color .2s,box-shadow .2s;outline:none}
   .sisser-campo-faltante{border-color:#f59e0b;background:#fffbeb}
+  .sisser-cont{background:var(--white);border:1px solid var(--gray100);border-radius:var(--r-md);padding:12px 14px;cursor:pointer}
+  .sisser-cont.sel{outline:2px solid var(--gray800)}
+  .sisser-cont .v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+  .sisser-cont .l{font-size:12px;color:var(--gray600)}
+  .sisser-lote-item{padding:8px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;gap:8px;font-size:12.5px}
+  .sisser-lote-item:hover{background:var(--gray50)}
+  .sisser-lote-item.ativo{background:var(--g50)}
   .form-input:focus{border-color:var(--g500);box-shadow:0 0 0 3px rgba(45,138,85,.12)}
   .form-input::placeholder{color:var(--gray400)}
   [contenteditable="true"][data-placeholder]:empty::before{content:attr(data-placeholder);color:var(--gray400);pointer-events:none}
@@ -1977,7 +1984,7 @@
   <div class="section-header">
     <div>
       <div class="section-title">Envio de Subvenção Federal — Homologação</div>
-      <div class="section-sub">Envia o serviço "Enviar Proposta" ao SISSER (MAPA) no ambiente de teste (Homologação). Busque uma proposta já existente na Gestão de Propostas, confira/complete os dados e envie.</div>
+      <div class="section-sub">Envia o serviço "Enviar Proposta" ao SISSER (MAPA) no ambiente de teste (Homologação), em lotes. Crie um lote com os IDs das propostas, abra cada item para completar os dados que faltam e envie.</div>
     </div>
   </div>
 
@@ -1985,74 +1992,96 @@
     Credenciais do SISSER Homologação ainda não configuradas no servidor (.env: SISSER_HOMOLOG_USER / SISSER_HOMOLOG_SENHA). O envio vai falhar até isso ser configurado.
   </div>
 
-  <div class="card" style="margin-bottom:16px">
-    <div class="card-header"><div class="card-title">1. Buscar proposta</div></div>
-    <div class="card-body">
-      <label class="form-label">Nome do cliente, CPF/CNPJ ou nº da proposta</label>
-      <input type="text" id="sisser-busca-input" class="form-input" placeholder="Digite ao menos 2 caracteres..." oninput="sisserBuscarDebounce()">
-      <div id="sisser-busca-resultados" style="margin-top:10px"></div>
+  <div style="display:grid;grid-template-columns:280px 1fr;gap:16px;align-items:start">
+    <div>
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-header"><div class="card-title">Novo lote</div></div>
+        <div class="card-body">
+          <label class="form-label">Planilha (.xlsx) com coluna id_proposta</label>
+          <input type="file" id="sisser-lote-arquivo" accept=".xlsx,.xls" class="form-input" style="padding:8px">
+          <label class="form-label" style="margin-top:10px">ou cole os IDs (um por linha ou separados por vírgula)</label>
+          <textarea id="sisser-lote-ids" class="form-input" style="height:70px;font-family:'JetBrains Mono',monospace;font-size:12px" placeholder="2123&#10;2124&#10;2125"></textarea>
+          <button class="btn-sm btn-green" style="width:100%;justify-content:center;margin-top:10px" onclick="sisserCriarLote()" id="sisser-btn-criar-lote">Criar lote</button>
+          <p style="font-size:11px;color:var(--gray600);margin-top:8px">IDs já aceitos em lotes anteriores (Homologação) são marcados "Já aceito" e não são reenviados.</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title">Lotes</div></div>
+        <div class="card-body" id="sisser-lista-lotes" style="max-height:420px;overflow:auto;padding:8px">
+          <div style="font-size:12px;color:var(--gray600);padding:8px">Nenhum lote ainda.</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div id="sisser-sem-lote" class="card">
+        <div class="card-body" style="text-align:center;padding:40px 20px;color:var(--gray600)">Crie um lote à esquerda, ou selecione um lote existente, para começar.</div>
+      </div>
+
+      <div id="sisser-lote-wrap" style="display:none">
+        <div id="sisser-contadores" style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px"></div>
+
+        <div class="card" style="margin-bottom:16px">
+          <div class="card-body" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <button class="btn-sm" onclick="sisserReenviarErrosLote()">↻ Reenviar erros</button>
+            <button class="btn-sm" onclick="sisserExportarLote()">⬇ Exportar Excel</button>
+            <input type="text" id="sisser-filtro-texto" class="form-input" style="max-width:260px;margin-left:auto" placeholder="Buscar ID ou cliente..." oninput="sisserRenderTabela()">
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Itens do lote</div></div>
+          <div class="card-body" style="padding:0;overflow:auto;max-height:520px">
+            <table class="jobs-table">
+              <thead><tr><th>#</th><th>ID Proposta</th><th>Cliente</th><th>Resultado</th><th>Status</th><th>Mensagem</th><th>Tent.</th><th>Concluído</th><th>Ações</th></tr></thead>
+              <tbody id="sisser-tbody-itens"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
+</div>
 
-  <div id="sisser-form-wrap" style="display:none">
-    <div class="card" style="margin-bottom:16px">
-      <div class="card-header"><div class="card-title">Contexto da proposta</div></div>
-      <div class="card-body" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;font-size:13px">
-        <div><div style="color:var(--gray600)">Município/UF</div><div id="sisser-ctx-municipio" style="font-weight:600">—</div></div>
-        <div><div style="color:var(--gray600)">Cultura/Safra</div><div id="sisser-ctx-cultura" style="font-weight:600">—</div></div>
-        <div><div style="color:var(--gray600)">Status envio federal atual</div><div id="sisser-ctx-status" style="font-weight:600">—</div></div>
+<div class="modal-overlay" id="modal-sisser-item" style="align-items:flex-start;padding:20px;overflow-y:auto">
+  <div class="modal-card" style="max-width:760px;width:100%;margin:auto">
+    <div class="modal-header" style="position:sticky;top:0;z-index:10;background:var(--white)">
+      <div class="modal-title">Enviar proposta ao SISSER — <span id="sisser-modal-id-proposta"></span></div>
+      <button class="modal-close" onclick="sisserFecharModalItem()">✕</button>
+    </div>
+    <div class="modal-body" style="padding:24px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;font-size:13px;margin-bottom:16px;background:var(--gray50);border-radius:10px;padding:12px">
+        <div><div style="color:var(--gray600)">Município/UF</div><div id="sisser-modal-ctx-municipio" style="font-weight:600">—</div></div>
+        <div><div style="color:var(--gray600)">Cultura/Safra</div><div id="sisser-modal-ctx-cultura" style="font-weight:600">—</div></div>
+        <div><div style="color:var(--gray600)">Status envio federal atual</div><div id="sisser-modal-ctx-status" style="font-weight:600">—</div></div>
       </div>
-    </div>
 
-    <div class="card" style="margin-bottom:16px">
-      <div class="card-header"><div class="card-title">2. Dados da proposta e do segurado</div></div>
-      <div class="card-body" id="sisser-campos-segurado" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px"></div>
-    </div>
+      <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--gray600);margin:14px 0 8px">Dados da proposta e do segurado</div>
+      <div id="sisser-campos-segurado" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px"></div>
 
-    <div class="card" style="margin-bottom:16px">
-      <div class="card-header"><div class="card-title">3. Propriedade e localização</div></div>
-      <div class="card-body" id="sisser-campos-propriedade" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px"></div>
-    </div>
+      <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--gray600);margin:18px 0 8px">Propriedade e localização</div>
+      <div id="sisser-campos-propriedade" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px"></div>
 
-    <div class="card" style="margin-bottom:16px">
-      <div class="card-header"><div class="card-title">4. Valores, cultura e cobertura</div></div>
-      <div class="card-body" id="sisser-campos-valores" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px"></div>
-    </div>
+      <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--gray600);margin:18px 0 8px">Valores, cultura e cobertura</div>
+      <div id="sisser-campos-valores" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px"></div>
 
-    <div class="card" style="margin-bottom:16px">
-      <div class="card-header">
-        <div class="card-title">5. Unidade segurada — Código(s) do CAR</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin:18px 0 8px">
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--gray600)">Unidade segurada — Código(s) do CAR</div>
         <button class="btn-sm" onclick="sisserAdicionarCar()">+ Adicionar CAR</button>
       </div>
-      <div class="card-body">
-        <p style="font-size:12px;color:var(--gray600);margin-bottom:10px">Formato esperado pelo SISSER: UF + 7 dígitos + 32 caracteres alfanuméricos (41 no total). Máximo de 5 por unidade segurada, sem repetir.</p>
-        <div id="sisser-lista-car"></div>
-      </div>
-    </div>
+      <p style="font-size:11px;color:var(--gray600);margin-bottom:8px">Formato: UF + 7 dígitos + 32 caracteres alfanuméricos (41 no total). Máximo de 5, sem repetir.</p>
+      <div id="sisser-lista-car"></div>
 
-    <div class="card" style="margin-bottom:16px">
-      <div class="card-header">
-        <div class="card-title">6. Coberturas</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin:18px 0 8px">
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--gray600)">Coberturas</div>
         <button class="btn-sm" onclick="sisserAdicionarCobertura()">+ Adicionar cobertura</button>
       </div>
-      <div class="card-body">
-        <div id="sisser-lista-cobertura"></div>
-      </div>
-    </div>
+      <div id="sisser-lista-cobertura"></div>
 
-    <div class="card" style="margin-bottom:16px">
-      <div class="card-header"><div class="card-title">7. Enviar</div></div>
-      <div class="card-body">
-        <button class="btn-sm btn-green" style="width:100%;padding:12px;justify-content:center;border-radius:var(--r-md)" onclick="sisserEnviarHomologacao()" id="sisser-btn-enviar">
-          Enviar proposta ao SISSER (Homologação)
-        </button>
-        <div id="sisser-resultado" style="margin-top:16px"></div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-bottom:16px">
-      <div class="card-header"><div class="card-title">Histórico de envios desta proposta</div></div>
-      <div class="card-body" id="sisser-historico"></div>
+      <button class="btn-sm btn-green" style="width:100%;padding:12px;justify-content:center;border-radius:var(--r-md);margin-top:20px" onclick="sisserEnviarItemModal()" id="sisser-btn-enviar-item">
+        Enviar ao SISSER (Homologação)
+      </button>
+      <div id="sisser-modal-resultado" style="margin-top:16px"></div>
     </div>
   </div>
 </div>
@@ -13664,11 +13693,32 @@ async function carregarHistoricoPreAnalise() {
 
 // ══════════════════════════════════════════
 // SISSER — Envio de Subvenção Federal (serviço "Enviar Proposta", ambiente
-// Homologação). Busca proposta já existente em Gestão de Propostas, confere/
-// completa campos que o SISSER exige e que não existem no nosso banco, e
-// envia pro SISSER (módulo isolado sisser.py no backend). A pedido do
-// usuário (2026-12-15): só Homologação nesta primeira versão.
+// Homologação). Fluxo em LOTES (pedido do usuário em 2026-12-15, depois de
+// ver um painel de referência próprio dele -- mecanismo de envio confirmado
+// como este módulo direto ao MAPA, só o estilo de trabalho em lote veio do
+// painel de referência): cria lote de IDs -> cada item nasce pendente -> o
+// operador abre cada item, confere/completa os campos que o SISSER exige e
+// que não existem no nosso banco, e envia -- um por um (não dá pra automa-
+// tizar o preenchimento desses campos, então não existe "enviar tudo"
+// automático). Resultado, contadores, filtro, reenvio de erros em lote e
+// exportação pra Excel ficam por conta do backend (sisser.py).
 // ══════════════════════════════════════════
+const SISSER_ROT = {
+  ACEITO: 'Aceito', JA_ACEITO: 'Já aceito', ERRO_SISSER: 'Erro SISSER', FALHA: 'Falha técnica',
+  PENDENTE: 'Pendente', ENVIANDO: 'Enviando…', IGNORADO: 'Ignorado',
+};
+const SISSER_BADGE = {
+  ACEITO: 'badge-success', JA_ACEITO: 'badge-success', ERRO_SISSER: 'badge-error', FALHA: 'badge-error',
+  PENDENTE: 'badge-info', ENVIANDO: 'badge-warning', IGNORADO: 'badge-neutral',
+};
+const SISSER_GRUPOS = [
+  { k: 'pend', l: 'Pendentes', r: ['PENDENTE', 'ENVIANDO'] },
+  { k: 'ok', l: 'Aceitos', r: ['ACEITO', 'JA_ACEITO'] },
+  { k: 'erro', l: 'Erro SISSER', r: ['ERRO_SISSER'] },
+  { k: 'falha', l: 'Falha técnica', r: ['FALHA'] },
+  { k: 'ignorado', l: 'Ignorados', r: ['IGNORADO'] },
+];
+
 const SISSER_CAMPOS_SEGURADO = [
   ['nrProposta', 'Nº da proposta (seguradora)', 'text'],
   ['dtProposta', 'Data da proposta (dd/mm/aaaa)', 'text'],
@@ -13704,42 +13754,193 @@ const SISSER_CAMPOS_VALORES = [
   ['idProgramaSubvencao', 'Identificador do programa de subvenção', 'text'],
 ];
 
-let _sisserPropostaAtual = null;
+let _sisserLotes = [];
+let _sisserLoteAtual = null;
+let _sisserItensAtual = [];
+let _sisserFiltroResultado = null;
 let _sisserCars = [];
 let _sisserCoberturas = [];
-let _sisserBuscaTimer = null;
+let _sisserItemModalAtual = null;
 
 async function sisserHomologInit() {
-  document.getElementById('sisser-form-wrap').style.display = 'none';
-  document.getElementById('sisser-busca-input').value = '';
-  document.getElementById('sisser-busca-resultados').innerHTML = '';
-  _sisserPropostaAtual = null;
+  _sisserLoteAtual = null;
+  _sisserItensAtual = [];
+  _sisserFiltroResultado = null;
+  document.getElementById('sisser-lote-wrap').style.display = 'none';
+  document.getElementById('sisser-sem-lote').style.display = '';
+  document.getElementById('sisser-lote-arquivo').value = '';
+  document.getElementById('sisser-lote-ids').value = '';
   try {
     const st = await api('GET', '/sisser/status');
     document.getElementById('sisser-aviso-config').style.display = st.homologacao_configurado ? 'none' : '';
   } catch (e) { /* best-effort */ }
+  sisserCarregarLotes();
 }
 
-function sisserBuscarDebounce() {
-  clearTimeout(_sisserBuscaTimer);
-  _sisserBuscaTimer = setTimeout(sisserBuscar, 400);
-}
-
-async function sisserBuscar() {
-  const q = document.getElementById('sisser-busca-input').value.trim();
-  const wrap = document.getElementById('sisser-busca-resultados');
-  if (q.length < 2) { wrap.innerHTML = ''; return; }
+async function sisserCarregarLotes() {
   try {
-    const r = await api('GET', '/sisser/propostas/buscar?q=' + encodeURIComponent(q));
-    if (!r.length) { wrap.innerHTML = '<div style="font-size:13px;color:var(--gray600);padding:8px">Nenhuma proposta encontrada.</div>'; return; }
-    wrap.innerHTML = r.map(p => `
-      <div style="padding:10px 12px;border:1px solid var(--gray100);border-radius:8px;margin-bottom:6px;cursor:pointer" onclick="sisserSelecionarProposta(${p.id_proposta})">
-        <div style="font-weight:600;font-size:13px">${p.nome_cliente || '—'} <span style="font-weight:400;color:var(--gray600)">· ${p.cpf_cnpj || ''}</span></div>
-        <div style="font-size:12px;color:var(--gray600)">Proposta ${p.id_proposta} · ${p.municipio || ''}/${p.uf || ''} · ${p.cultura || ''} ${p.safra || ''} · status federal: ${p.status_envio_federal || '—'}</div>
-      </div>`).join('');
+    _sisserLotes = await api('GET', '/sisser/homologacao/lotes');
   } catch (e) {
-    wrap.innerHTML = `<div style="font-size:13px;color:var(--red)">Erro ao buscar: ${e.message}</div>`;
+    document.getElementById('sisser-lista-lotes').innerHTML = `<div style="font-size:12px;color:var(--red)">Erro ao carregar lotes: ${e.message}</div>`;
+    return;
   }
+  sisserRenderListaLotes();
+}
+
+function sisserRenderListaLotes() {
+  const wrap = document.getElementById('sisser-lista-lotes');
+  if (!_sisserLotes.length) { wrap.innerHTML = '<div style="font-size:12px;color:var(--gray600);padding:8px">Nenhum lote ainda.</div>'; return; }
+  wrap.innerHTML = _sisserLotes.map(l => `
+    <div class="sisser-lote-item ${l.id === _sisserLoteAtual ? 'ativo' : ''}" onclick="sisserSelecionarLote(${l.id})">
+      <div>
+        <div style="font-weight:600">Lote #${l.id}</div>
+        <div style="color:var(--gray600)">${(l.criado_em || '').slice(0, 16)} · ${l.origem || ''}</div>
+      </div>
+      <div style="text-align:right;white-space:nowrap">
+        <div>${l.total} IDs</div>
+        <div><span style="color:var(--g600)">${l.ok || 0} ok</span> · <span style="color:var(--red)">${l.erros || 0} erro</span></div>
+      </div>
+    </div>`).join('');
+}
+
+async function sisserSelecionarLote(loteId) {
+  _sisserLoteAtual = loteId;
+  _sisserFiltroResultado = null;
+  document.getElementById('sisser-filtro-texto').value = '';
+  sisserRenderListaLotes();
+  await sisserCarregarDetalheLote();
+}
+
+async function sisserCarregarDetalheLote() {
+  if (!_sisserLoteAtual) return;
+  document.getElementById('sisser-sem-lote').style.display = 'none';
+  document.getElementById('sisser-lote-wrap').style.display = '';
+  try {
+    const r = await api('GET', `/sisser/homologacao/lotes/${_sisserLoteAtual}`);
+    _sisserItensAtual = r.itens || [];
+  } catch (e) {
+    showToast('Erro ao carregar lote: ' + e.message, 'error');
+    return;
+  }
+  sisserRenderContadores();
+  sisserRenderTabela();
+}
+
+async function sisserCriarLote() {
+  const arquivoInput = document.getElementById('sisser-lote-arquivo');
+  const idsTexto = document.getElementById('sisser-lote-ids').value.trim();
+  if (!arquivoInput.files.length && !idsTexto) { showToast('Escolha uma planilha ou cole os IDs.', 'warning'); return; }
+  const fd = new FormData();
+  if (arquivoInput.files.length) fd.append('arquivo', arquivoInput.files[0]);
+  if (idsTexto) fd.append('ids', idsTexto);
+  const btn = document.getElementById('sisser-btn-criar-lote');
+  btn.disabled = true; btn.textContent = 'Criando...';
+  try {
+    const r = await api('POST', '/sisser/homologacao/lotes', fd, true);
+    showToast(`Lote #${r.lote_id} criado com ${r.total} proposta(s).`, 'success');
+    arquivoInput.value = ''; document.getElementById('sisser-lote-ids').value = '';
+    await sisserCarregarLotes();
+    await sisserSelecionarLote(r.lote_id);
+  } catch (e) {
+    showToast('Erro ao criar lote: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Criar lote';
+  }
+}
+
+function sisserRenderContadores() {
+  const total = _sisserItensAtual.length;
+  const soma = r => r.reduce((acc, k) => acc + _sisserItensAtual.filter(it => it.resultado === k).length, 0);
+  const el = document.getElementById('sisser-contadores');
+  let html = `<div class="sisser-cont ${_sisserFiltroResultado === null ? 'sel' : ''}" onclick="sisserFiltrarContador(null)"><div class="v">${total}</div><div class="l">Total</div></div>`;
+  html += SISSER_GRUPOS.map(g => `
+    <div class="sisser-cont ${_sisserFiltroResultado === g.k ? 'sel' : ''}" onclick="sisserFiltrarContador('${g.k}')">
+      <div class="v">${soma(g.r)}</div><div class="l">${g.l}</div>
+    </div>`).join('');
+  el.innerHTML = html;
+}
+
+function sisserFiltrarContador(k) {
+  _sisserFiltroResultado = (_sisserFiltroResultado === k) ? null : k;
+  sisserRenderContadores();
+  sisserRenderTabela();
+}
+
+function sisserRenderTabela() {
+  const grupo = SISSER_GRUPOS.find(g => g.k === _sisserFiltroResultado);
+  const q = (document.getElementById('sisser-filtro-texto').value || '').trim().toLowerCase();
+  const linhas = _sisserItensAtual.filter(it =>
+    (!grupo || grupo.r.includes(it.resultado)) &&
+    (!q || String(it.id_proposta).toLowerCase().includes(q) || (it.nome_cliente || '').toLowerCase().includes(q) || (it.mensagem || '').toLowerCase().includes(q)));
+  const tbody = document.getElementById('sisser-tbody-itens');
+  if (!linhas.length) {
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--gray600);padding:30px">${_sisserItensAtual.length ? 'Nada com esse filtro.' : 'Lote vazio.'}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = linhas.map(it => {
+    let acoes = '';
+    if (['PENDENTE', 'ERRO_SISSER', 'FALHA'].includes(it.resultado)) {
+      acoes += `<button class="btn-sm" onclick="sisserAbrirItem(${it.id},'${it.id_proposta}')">Abrir</button> `;
+    }
+    if (it.resultado === 'PENDENTE') {
+      acoes += `<button class="btn-sm" title="Não enviar este ID" onclick="sisserIgnorarItem(${it.id})">✕</button> `;
+    }
+    if (['ERRO_SISSER', 'FALHA', 'IGNORADO'].includes(it.resultado)) {
+      acoes += `<button class="btn-sm" title="Volta para pendente" onclick="sisserReenviarItem(${it.id})">↻</button>`;
+    }
+    return `<tr>
+      <td>${it.ordem + 1}</td>
+      <td><b>${it.id_proposta}</b></td>
+      <td>${it.nome_cliente || '—'}</td>
+      <td><span class="badge ${SISSER_BADGE[it.resultado] || 'badge-neutral'}">${SISSER_ROT[it.resultado] || it.resultado}</span></td>
+      <td>${it.status_sisser || '—'}</td>
+      <td style="max-width:320px;white-space:normal;word-break:break-word">${it.mensagem || ''}</td>
+      <td>${it.tentativas || ''}</td>
+      <td>${it.fim ? it.fim.slice(5, 16) : ''}</td>
+      <td style="white-space:nowrap">${acoes}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function sisserReenviarErrosLote() {
+  if (!_sisserLoteAtual) return;
+  if (!confirm('Voltar os itens com erro/falha técnica deste lote para pendente?')) return;
+  try {
+    await api('POST', `/sisser/homologacao/lotes/${_sisserLoteAtual}/reenviar-erros`);
+    showToast('Itens com erro voltaram para pendente.', 'success');
+    sisserCarregarDetalheLote();
+    sisserCarregarLotes();
+  } catch (e) { showToast('Erro: ' + e.message, 'error'); }
+}
+
+async function sisserIgnorarItem(itemId) {
+  try {
+    await api('POST', `/sisser/homologacao/itens/${itemId}/ignorar`);
+    sisserCarregarDetalheLote();
+  } catch (e) { showToast('Erro: ' + e.message, 'error'); }
+}
+
+async function sisserReenviarItem(itemId) {
+  try {
+    await api('POST', `/sisser/homologacao/itens/${itemId}/reenviar`);
+    sisserCarregarDetalheLote();
+    sisserCarregarLotes();
+  } catch (e) { showToast('Erro: ' + e.message, 'error'); }
+}
+
+async function sisserExportarLote() {
+  if (!_sisserLoteAtual) return;
+  try {
+    const res = await fetch(`${BACKEND_URL}/sisser/homologacao/lotes/${_sisserLoteAtual}/exportar`, {
+      headers: { 'Authorization': `Bearer ${TOKEN}` }
+    });
+    if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.detail || 'Erro'); }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `resultado_sisser_lote${_sisserLoteAtual}.xlsx`; a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) { showToast('Erro ao exportar: ' + e.message, 'error'); }
 }
 
 function sisserRenderCampos(containerId, lista, prefill, faltantes) {
@@ -13754,29 +13955,30 @@ function sisserRenderCampos(containerId, lista, prefill, faltantes) {
   }).join('');
 }
 
-async function sisserSelecionarProposta(idProposta) {
+async function sisserAbrirItem(itemId, idProposta) {
   try {
     const r = await api('GET', `/sisser/propostas/${idProposta}/prefill`);
-    _sisserPropostaAtual = idProposta;
+    _sisserItemModalAtual = { itemId: Number(itemId), idProposta: Number(idProposta) };
     _sisserCars = [];
     _sisserCoberturas = [];
-    document.getElementById('sisser-busca-resultados').innerHTML = '';
-    document.getElementById('sisser-busca-input').value = '';
-    document.getElementById('sisser-form-wrap').style.display = '';
-    document.getElementById('sisser-ctx-municipio').textContent = `${r.prefill._municipio || '—'} / ${r.prefill._uf || '—'}`;
-    document.getElementById('sisser-ctx-cultura').textContent = `${r.prefill._cultura || '—'} ${r.prefill._safra || ''}`;
-    document.getElementById('sisser-ctx-status').textContent = r.prefill._status_envio_federal || '—';
+    document.getElementById('sisser-modal-id-proposta').textContent = idProposta;
+    document.getElementById('sisser-modal-ctx-municipio').textContent = `${r.prefill._municipio || '—'} / ${r.prefill._uf || '—'}`;
+    document.getElementById('sisser-modal-ctx-cultura').textContent = `${r.prefill._cultura || '—'} ${r.prefill._safra || ''}`;
+    document.getElementById('sisser-modal-ctx-status').textContent = r.prefill._status_envio_federal || '—';
     sisserRenderCampos('sisser-campos-segurado', SISSER_CAMPOS_SEGURADO, r.prefill, r.campos_faltantes);
     sisserRenderCampos('sisser-campos-propriedade', SISSER_CAMPOS_PROPRIEDADE, r.prefill, r.campos_faltantes);
     sisserRenderCampos('sisser-campos-valores', SISSER_CAMPOS_VALORES, r.prefill, r.campos_faltantes);
     sisserRenderCarsECoberturas();
-    document.getElementById('sisser-resultado').innerHTML = '';
-    sisserCarregarHistorico();
-    const wrapEl = document.getElementById('sisser-form-wrap');
-    window.scrollTo({ top: wrapEl.offsetTop - 80, behavior: 'smooth' });
+    document.getElementById('sisser-modal-resultado').innerHTML = '';
+    openModal('modal-sisser-item');
   } catch (e) {
     showToast('Erro ao carregar proposta: ' + e.message, 'error');
   }
+}
+
+function sisserFecharModalItem() {
+  closeModal('modal-sisser-item');
+  _sisserItemModalAtual = null;
 }
 
 function sisserAdicionarCar() {
@@ -13843,8 +14045,8 @@ async function sisserFetchLongo(path, body) {
   }
 }
 
-async function sisserEnviarHomologacao() {
-  if (!_sisserPropostaAtual) return;
+async function sisserEnviarItemModal() {
+  if (!_sisserItemModalAtual) return;
   const seg = sisserColetarCampos(SISSER_CAMPOS_SEGURADO);
   const prop = sisserColetarCampos(SISSER_CAMPOS_PROPRIEDADE);
   const val = sisserColetarCampos(SISSER_CAMPOS_VALORES);
@@ -13873,7 +14075,6 @@ async function sisserEnviarHomologacao() {
   if (!cars.length) { showToast('Informe ao menos um código de CAR.', 'error'); return; }
 
   const body = {
-    id_proposta: _sisserPropostaAtual,
     nrProposta: seg.nrProposta, dtProposta: seg.dtProposta,
     dtInicioVigencia: seg.dtInicioVigencia, dtFimVigencia: seg.dtFimVigencia,
     nrProcessoSusep: seg.nrProcessoSusep, nmSegurado: seg.nmSegurado, nmEmail: seg.nmEmail,
@@ -13892,42 +14093,30 @@ async function sisserEnviarHomologacao() {
     unidadesSeguradas: [{ nrArea: Number(val.nrAreaTotal), nrCar: cars, coberturas }],
   };
 
-  const btn = document.getElementById('sisser-btn-enviar');
+  const btn = document.getElementById('sisser-btn-enviar-item');
   btn.disabled = true; btn.textContent = 'Enviando...';
-  const resWrap = document.getElementById('sisser-resultado');
+  const resWrap = document.getElementById('sisser-modal-resultado');
   resWrap.innerHTML = '';
   try {
-    const r = await sisserFetchLongo('/sisser/homologacao/enviar-proposta', body);
-    const ok = r.resultado && r.resultado.sucesso;
-    const mensagens = (r.resultado && r.resultado.mensagens) || [];
+    const r = await sisserFetchLongo(`/sisser/homologacao/itens/${_sisserItemModalAtual.itemId}/enviar`, body);
+    const ok = r.resultado === 'ACEITO';
     resWrap.innerHTML = `
       <div class="badge ${ok ? 'badge-success' : 'badge-error'}" style="margin-bottom:10px">
-        ${ok ? 'Sucesso' : 'Erro'} · HTTP ${r.status_http ?? '—'} ${r.resultado && r.resultado.cdProposta ? '· cdProposta MAPA: ' + r.resultado.cdProposta : ''}
+        ${SISSER_ROT[r.resultado] || r.resultado} · HTTP ${r.status_http ?? '—'} ${r.cd_proposta_mapa ? '· cdProposta MAPA: ' + r.cd_proposta_mapa : ''}
       </div>
-      ${mensagens.length ? `<ul style="font-size:13px;margin:0;padding-left:18px">${mensagens.map(m => `<li>${m.codigo ? m.codigo + ' — ' : ''}${m.descricao || JSON.stringify(m)}</li>`).join('')}</ul>` : ''}
+      ${r.mensagem ? `<div style="font-size:13px">${r.mensagem}</div>` : ''}
       <details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;color:var(--gray600)">Ver payload enviado</summary><pre style="font-size:11px;white-space:pre-wrap;background:var(--gray50);padding:10px;border-radius:8px;margin-top:8px">${JSON.stringify(r.payload_enviado, null, 2)}</pre></details>
     `;
-    showToast(ok ? 'Proposta enviada com sucesso ao SISSER (Homologação).' : 'SISSER retornou erro — confira as mensagens.', ok ? 'success' : 'error');
-    sisserCarregarHistorico();
+    showToast(ok ? 'Proposta enviada com sucesso ao SISSER (Homologação).' : 'SISSER retornou erro — confira a mensagem.', ok ? 'success' : 'error');
+    sisserCarregarDetalheLote();
+    sisserCarregarLotes();
+    if (ok) setTimeout(sisserFecharModalItem, 1200);
   } catch (e) {
     resWrap.innerHTML = `<div class="badge badge-error">Falha na chamada: ${e.message}</div>`;
     showToast('Erro ao enviar: ' + e.message, 'error');
+    sisserCarregarDetalheLote();
   } finally {
-    btn.disabled = false; btn.textContent = 'Enviar proposta ao SISSER (Homologação)';
-  }
-}
-
-async function sisserCarregarHistorico() {
-  if (!_sisserPropostaAtual) return;
-  const el = document.getElementById('sisser-historico');
-  try {
-    const r = await api('GET', `/sisser/homologacao/historico?id_proposta=${_sisserPropostaAtual}`);
-    if (!r.length) { el.innerHTML = '<div style="font-size:13px;color:var(--gray600)">Nenhum envio registrado ainda para esta proposta.</div>'; return; }
-    el.innerHTML = `<table class="jobs-table"><thead><tr><th>Data</th><th>Usuário</th><th>Resultado</th><th>cdProposta MAPA</th></tr></thead><tbody>
-      ${r.map(h => `<tr><td>${formatDate ? formatDate(h.criado_em) : h.criado_em}</td><td>${h.usuario_email || '—'}</td><td>${h.sucesso ? '✅ Sucesso' : '❌ Erro'}</td><td>${h.cd_proposta_mapa || '—'}</td></tr>`).join('')}
-    </tbody></table>`;
-  } catch (e) {
-    el.innerHTML = `<div style="font-size:13px;color:var(--red)">Erro ao carregar histórico: ${e.message}</div>`;
+    btn.disabled = false; btn.textContent = 'Enviar ao SISSER (Homologação)';
   }
 }
 
