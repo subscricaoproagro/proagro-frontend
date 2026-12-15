@@ -2120,20 +2120,38 @@
         <button class="btn-sm" onclick="sisserAdicionarCar()">+ Adicionar CAR</button>
       </div>
       <p style="font-size:11px;color:var(--gray600);margin-bottom:8px">Formato: UF + 7 dígitos + 32 caracteres alfanuméricos (41 no total). Máximo de 5, sem repetir.</p>
-      <div id="sisser-nota-car"></div>
       <div id="sisser-lista-car"></div>
 
       <div style="display:flex;align-items:center;justify-content:space-between;margin:18px 0 8px">
         <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--gray600)">Coberturas</div>
         <button class="btn-sm" onclick="sisserAdicionarCobertura()">+ Adicionar cobertura</button>
       </div>
-      <div id="sisser-nota-cobertura"></div>
       <div id="sisser-lista-cobertura"></div>
 
       <button class="btn-sm btn-green" style="width:100%;padding:12px;justify-content:center;border-radius:var(--r-md);margin-top:20px" onclick="sisserEnviarItemModal()" id="sisser-btn-enviar-item">
         Enviar ao SISSER (Homologação)
       </button>
       <div id="sisser-modal-resultado" style="margin-top:16px"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-sisser-editar-xml" style="align-items:flex-start;padding:20px;overflow-y:auto">
+  <div class="modal-card" style="max-width:820px;width:100%;margin:auto">
+    <div class="modal-header" style="position:sticky;top:0;z-index:10;background:var(--white)">
+      <div class="modal-title">Editar XML — <span id="sisser-xml-modal-id-proposta"></span></div>
+      <button class="modal-close" onclick="closeModal('modal-sisser-editar-xml')">✕</button>
+    </div>
+    <div class="modal-body" style="padding:24px">
+      <div id="sisser-xml-avisos" style="margin-bottom:12px"></div>
+      <textarea id="sisser-xml-editor" spellcheck="false" style="width:100%;height:440px;font-family:'Courier New',monospace;font-size:12.5px;line-height:1.5;padding:12px;border:1.5px solid var(--gray200);border-radius:var(--r-md);white-space:pre;resize:vertical"></textarea>
+      <div id="sisser-xml-editor-resultado" style="margin-top:12px"></div>
+      <div style="display:flex;gap:10px;margin-top:16px">
+        <button class="btn-sm" onclick="sisserRevalidarXml()">Revalidar</button>
+        <button class="btn-sm btn-green" style="flex:1;justify-content:center;padding:12px;border-radius:var(--r-md)" onclick="sisserSalvarEEnviarXml()" id="sisser-btn-enviar-xml">
+          Salvar e enviar ao SISSER (Homologação)
+        </button>
+      </div>
     </div>
   </div>
 </div>
@@ -13990,9 +14008,13 @@ function sisserRenderTabela() {
     if (it.tem_resposta) {
       acoes += `<a href="#" onclick="sisserVerArquivo(${it.id},'resposta','${it.id_proposta}');return false" style="font-size:12px">Resposta</a> `;
     }
-    if (it.resultado === 'PENDENTE' && it.tem_payload_pronto) {
-      acoes += `<button class="btn-sm btn-green" onclick="sisserEnviarItemDireto(${it.id})">Enviar</button> `;
-      acoes += `<button class="btn-sm" title="Revisar antes de enviar" onclick="sisserAbrirItem(${it.id},'${it.id_proposta}')">Revisar</button> `;
+    if (it.tem_payload_pronto) {
+      if (it.resultado === 'PENDENTE') {
+        acoes += `<button class="btn-sm btn-green" onclick="sisserEnviarItemDireto(${it.id})">Enviar</button> `;
+      }
+      if (['PENDENTE', 'ERRO_SISSER', 'FALHA'].includes(it.resultado)) {
+        acoes += `<button class="btn-sm" title="Ver e editar o XML original" onclick="sisserAbrirEditorXml(${it.id},'${it.id_proposta}')">Editar XML</button> `;
+      }
     } else if (['PENDENTE', 'ERRO_SISSER', 'FALHA'].includes(it.resultado)) {
       acoes += `<button class="btn-sm" onclick="sisserAbrirItem(${it.id},'${it.id_proposta}')">Abrir</button> `;
     }
@@ -14170,32 +14192,12 @@ function sisserRenderCampos(containerId, lista, prefill, faltantes) {
 }
 
 async function sisserAbrirItem(itemId, idProposta) {
-  _sisserItemModalAtual = { itemId: Number(itemId), idProposta: Number(idProposta) };
-  document.getElementById('sisser-modal-id-proposta').textContent = idProposta;
-  document.getElementById('sisser-modal-resultado').innerHTML = '';
-
-  const item = _sisserItensAtual.find(x => x.id === Number(itemId));
-  if (item && item.tem_payload_pronto) {
-    // Item veio de importação de XML -- mostra os valores REAIS que vão ser
-    // enviados (não o prefill genérico de gestao_propostas) e destaca o
-    // campo exato que tem aviso de validação, pra dar pra corrigir direto.
-    try {
-      const r = await api('GET', `/sisser/homologacao/itens/${itemId}/payload-pronto`);
-      document.getElementById('sisser-modal-ctx-municipio').textContent = '—';
-      document.getElementById('sisser-modal-ctx-cultura').textContent = '—';
-      document.getElementById('sisser-modal-ctx-status').textContent = 'Importado de XML';
-      sisserPreencherModalComPayload(r.payload, r.avisos || []);
-      openModal('modal-sisser-item');
-    } catch (e) {
-      showToast('Erro ao carregar dados importados: ' + e.message, 'error');
-    }
-    return;
-  }
-
   try {
     const r = await api('GET', `/sisser/propostas/${idProposta}/prefill`);
+    _sisserItemModalAtual = { itemId: Number(itemId), idProposta: Number(idProposta) };
     _sisserCars = [];
     _sisserCoberturas = [];
+    document.getElementById('sisser-modal-id-proposta').textContent = idProposta;
     document.getElementById('sisser-modal-ctx-municipio').textContent = `${r.prefill._municipio || '—'} / ${r.prefill._uf || '—'}`;
     document.getElementById('sisser-modal-ctx-cultura').textContent = `${r.prefill._cultura || '—'} ${r.prefill._safra || ''}`;
     document.getElementById('sisser-modal-ctx-status').textContent = r.prefill._status_envio_federal || '—';
@@ -14203,49 +14205,92 @@ async function sisserAbrirItem(itemId, idProposta) {
     sisserRenderCampos('sisser-campos-propriedade', SISSER_CAMPOS_PROPRIEDADE, r.prefill, r.campos_faltantes);
     sisserRenderCampos('sisser-campos-valores', SISSER_CAMPOS_VALORES, r.prefill, r.campos_faltantes);
     sisserRenderCarsECoberturas();
-    document.getElementById('sisser-nota-car').innerHTML = '';
-    document.getElementById('sisser-nota-cobertura').innerHTML = '';
+    document.getElementById('sisser-modal-resultado').innerHTML = '';
     openModal('modal-sisser-item');
   } catch (e) {
     showToast('Erro ao carregar proposta: ' + e.message, 'error');
   }
 }
 
-function _sisserDmsParaDecimal(grau, minuto, segundo, orientacao) {
-  if (grau === null || grau === undefined || minuto === null || minuto === undefined || segundo === null || segundo === undefined) return '';
-  const abs = Number(grau) + Number(minuto) / 60 + Number(segundo) / 3600;
-  return ((orientacao === 'S' || orientacao === 'W') ? -abs : abs).toFixed(6);
+// Edição direta do XML original de um item importado -- pedido explícito
+// do usuário ("eu quero exatamente o xml"): em vez de converter os valores
+// pra um formulário (decimal, etc.), mostra e deixa editar o XML tal como
+// ele é, com os avisos de validação apontando o campo/tag a corrigir.
+let _sisserXmlModalAtual = null;
+
+async function sisserAbrirEditorXml(itemId, idProposta) {
+  _sisserXmlModalAtual = { itemId: Number(itemId), idProposta: Number(idProposta) };
+  document.getElementById('sisser-xml-modal-id-proposta').textContent = idProposta;
+  document.getElementById('sisser-xml-editor-resultado').innerHTML = '';
+  document.getElementById('sisser-xml-editor').value = 'Carregando…';
+  openModal('modal-sisser-editar-xml');
+  try {
+    const res = await fetch(`${BACKEND_URL}/sisser/homologacao/itens/${itemId}/xml`, {
+      headers: { 'Authorization': `Bearer ${TOKEN}` }
+    });
+    const texto = await res.text();
+    if (!res.ok) throw new Error(texto || res.statusText);
+    document.getElementById('sisser-xml-editor').value = texto;
+    const item = _sisserItensAtual.find(x => x.id === Number(itemId));
+    sisserRenderAvisosXml((item && item.avisos) || []);
+  } catch (e) {
+    document.getElementById('sisser-xml-editor').value = '';
+    showToast('Erro ao carregar XML: ' + e.message, 'error');
+  }
 }
 
-function sisserPreencherModalComPayload(payload, avisos) {
-  const prefill = Object.assign({}, payload);
-  prefill.nrDecimalLatitude = _sisserDmsParaDecimal(payload.nrGrauLatitude, payload.nrMinutoLatitude, payload.nrSegundoLatitude, payload.csOrientacaoLatitude);
-  prefill.nrDecimalLongitude = _sisserDmsParaDecimal(payload.nrGrauLongitude, payload.nrMinutoLongitude, payload.nrSegundoLongitude, payload.csOrientacaoLongitude);
-  const prog = payload.programas && payload.programas.programa && payload.programas.programa[0];
-  prefill.idProgramaSubvencao = (prog && prog.idProgramaSubvencao) || '';
+function sisserRenderAvisosXml(avisos) {
+  const el = document.getElementById('sisser-xml-avisos');
+  if (!avisos || !avisos.length) { el.innerHTML = '<div style="font-size:12px;color:var(--gray600)">Nenhum aviso — o payload passou em todas as validações automáticas.</div>'; return; }
+  el.innerHTML = avisos.map(a => {
+    const campo = (a && typeof a === 'object') ? a.campo : null;
+    const msg = (a && typeof a === 'object') ? a.mensagem : a;
+    return `<div class="sisser-aviso-campo">⚠ ${campo ? `<code>&lt;${campo}&gt;</code> — ` : ''}${msg}</div>`;
+  }).join('');
+}
 
-  const campoAvisos = {};
-  (avisos || []).forEach(a => { if (a.campo) (campoAvisos[a.campo] = campoAvisos[a.campo] || []).push(a.mensagem); });
-  const faltantes = Object.keys(campoAvisos);
+async function sisserRevalidarXml() {
+  if (!_sisserXmlModalAtual) return;
+  const xml = document.getElementById('sisser-xml-editor').value;
+  try {
+    const r = await api('PUT', `/sisser/homologacao/itens/${_sisserXmlModalAtual.itemId}/xml`, { xml });
+    sisserRenderAvisosXml(r.avisos || []);
+    showToast('XML revalidado.', (r.avisos && r.avisos.length) ? 'warning' : 'success');
+    sisserLog(`Item #${_sisserXmlModalAtual.itemId}: XML editado e revalidado (${(r.avisos || []).length} aviso(s)).`);
+    sisserCarregarDetalheLote();
+  } catch (e) {
+    showToast('Erro ao revalidar XML: ' + e.message, 'error');
+  }
+}
 
-  const unidade = payload.unidadesSeguradas && payload.unidadesSeguradas.itensUnidadeSegurada && payload.unidadesSeguradas.itensUnidadeSegurada[0];
-  _sisserCars = unidade ? (unidade.nrCar || []).slice() : [];
-  _sisserCoberturas = unidade && unidade.coberturas ? (unidade.coberturas.cobertura || []).map(c => ({
-    cdEventoCobertura: c.cdEventoCobertura ?? '', peFranquia: c.peFranquia ?? '', vlLimiteMaximoIndenizacao: c.vlLimiteMaximoIndenizacao ?? '',
-  })) : [];
-
-  sisserRenderCampos('sisser-campos-segurado', SISSER_CAMPOS_SEGURADO, prefill, faltantes);
-  sisserRenderCampos('sisser-campos-propriedade', SISSER_CAMPOS_PROPRIEDADE, prefill, faltantes);
-  sisserRenderCampos('sisser-campos-valores', SISSER_CAMPOS_VALORES, prefill, faltantes);
-  sisserRenderCarsECoberturas();
-
-  const notaCar = campoAvisos['nrCar'];
-  document.getElementById('sisser-nota-car').innerHTML = notaCar ? `<div class="sisser-aviso-campo">⚠ ${notaCar.join('<br>⚠ ')}</div>` : '';
-  const notaCov = campoAvisos['coberturas'];
-  document.getElementById('sisser-nota-cobertura').innerHTML = notaCov ? `<div class="sisser-aviso-campo">⚠ ${notaCov.join('<br>⚠ ')}</div>` : '';
-
-  const avisoEmail = campoAvisos['nmEmail'];
-  if (avisoEmail) showToast(avisoEmail[0], 'warning');
+async function sisserSalvarEEnviarXml() {
+  if (!_sisserXmlModalAtual) return;
+  const xml = document.getElementById('sisser-xml-editor').value;
+  const resWrap = document.getElementById('sisser-xml-editor-resultado');
+  const btn = document.getElementById('sisser-btn-enviar-xml');
+  resWrap.innerHTML = '';
+  btn.disabled = true;
+  sisserSetPill('Enviando…', true);
+  try {
+    const rSalvar = await api('PUT', `/sisser/homologacao/itens/${_sisserXmlModalAtual.itemId}/xml`, { xml });
+    sisserRenderAvisosXml(rSalvar.avisos || []);
+    const r = await sisserFetchLongo(`/sisser/homologacao/itens/${_sisserXmlModalAtual.itemId}/enviar`);
+    const ok = r.resultado === 'ACEITO';
+    resWrap.innerHTML = `<div class="badge ${ok ? 'badge-success' : 'badge-error'}">${SISSER_ROT[r.resultado] || r.resultado} · HTTP ${r.status_http ?? '—'} ${r.cd_proposta_mapa ? '· cdProposta MAPA: ' + r.cd_proposta_mapa : ''}${r.mensagem ? ' — ' + r.mensagem : ''}</div>`;
+    showToast(ok ? 'Proposta enviada com sucesso ao SISSER (Homologação).' : 'SISSER retornou erro — confira a mensagem.', ok ? 'success' : 'error');
+    sisserLog(`Item #${_sisserXmlModalAtual.itemId}: ${SISSER_ROT[r.resultado] || r.resultado}${r.mensagem ? ' — ' + r.mensagem : ''}`);
+    sisserCarregarDetalheLote();
+    sisserCarregarLotes();
+    if (ok) setTimeout(() => closeModal('modal-sisser-editar-xml'), 1200);
+  } catch (e) {
+    resWrap.innerHTML = `<div class="badge badge-error">Falha: ${e.message}</div>`;
+    showToast('Erro ao enviar: ' + e.message, 'error');
+    sisserLog(`Item #${_sisserXmlModalAtual.itemId}: falha ao enviar — ${e.message}`);
+    sisserCarregarDetalheLote();
+  } finally {
+    sisserSetPill('Pronto', false);
+    btn.disabled = false;
+  }
 }
 
 function sisserFecharModalItem() {
