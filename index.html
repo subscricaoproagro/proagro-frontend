@@ -102,6 +102,7 @@
   .form-label{display:block;font-size:12px;font-weight:500;color:var(--gray600);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px}
   .form-input{width:100%;padding:12px 16px;border:1.5px solid var(--gray200);border-radius:var(--r-md);font-family:'DM Sans',sans-serif;font-size:15px;color:var(--gray900);background:#fff;transition:border-color .2s,box-shadow .2s;outline:none}
   .sisser-campo-faltante{border-color:#f59e0b;background:#fffbeb}
+  .sisser-aviso-campo{font-size:12px;color:#a86a00;background:#fffbeb;border:1px solid #f59e0b;border-radius:8px;padding:8px 10px;margin-bottom:8px}
 
   /* Painel SISSER -- estilo espelhado do painel de referência do usuário
      (painel_sisser/painel.html, ferramenta local dele), escopado só nesta
@@ -2119,12 +2120,14 @@
         <button class="btn-sm" onclick="sisserAdicionarCar()">+ Adicionar CAR</button>
       </div>
       <p style="font-size:11px;color:var(--gray600);margin-bottom:8px">Formato: UF + 7 dígitos + 32 caracteres alfanuméricos (41 no total). Máximo de 5, sem repetir.</p>
+      <div id="sisser-nota-car"></div>
       <div id="sisser-lista-car"></div>
 
       <div style="display:flex;align-items:center;justify-content:space-between;margin:18px 0 8px">
         <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--gray600)">Coberturas</div>
         <button class="btn-sm" onclick="sisserAdicionarCobertura()">+ Adicionar cobertura</button>
       </div>
+      <div id="sisser-nota-cobertura"></div>
       <div id="sisser-lista-cobertura"></div>
 
       <button class="btn-sm btn-green" style="width:100%;padding:12px;justify-content:center;border-radius:var(--r-md);margin-top:20px" onclick="sisserEnviarItemModal()" id="sisser-btn-enviar-item">
@@ -14000,8 +14003,9 @@ function sisserRenderTabela() {
       acoes += `<button class="btn-sm" title="Volta para pendente" onclick="sisserReenviarItem(${it.id})">↻</button>`;
     }
     const avisos = it.avisos || [];
+    const avisosTexto = avisos.map(a => (a && typeof a === 'object') ? a.mensagem : a);
     const avisosHtml = avisos.length
-      ? `<span class="sr-bdg sr-b-warn" title="${avisos.join(' | ').replace(/"/g, '&quot;')}">${avisos.length} aviso(s)</span>`
+      ? `<span class="sr-bdg sr-b-warn" title="${avisosTexto.join(' | ').replace(/"/g, '&quot;')}">${avisos.length} aviso(s)</span>`
       : '';
     return `<tr class="${it.resultado === 'ENVIANDO' ? 'enviando' : ''}">
       <td class="num">${it.ordem + 1}</td>
@@ -14116,17 +14120,23 @@ async function sisserVerArquivo(itemId, tipo, idProposta) {
   // Abre o XML/Resposta numa aba nova (igual aos links "XML"/"Resposta" do
   // painel de referência) -- não dá pra usar <a href> direto pro backend
   // porque a rota exige Authorization: Bearer, então busca aqui e abre o blob.
+  // A aba precisa ser aberta JÁ, de forma síncrona com o clique -- se abrir
+  // só depois do "await fetch" o navegador trata como pop-up não solicitado
+  // e bloqueia silenciosamente (foi o que estava acontecendo: "o xml nao veio").
+  const janela = window.open('', '_blank');
+  if (janela) janela.document.write('Carregando…');
   try {
     const res = await fetch(`${BACKEND_URL}/sisser/homologacao/itens/${itemId}/${tipo}`, {
       headers: { 'Authorization': `Bearer ${TOKEN}`, 'ngrok-skip-browser-warning': 'true' }
     });
     const texto = await res.text();
     if (!res.ok) throw new Error(texto || res.statusText);
-    const blob = new Blob([texto], { type: tipo === 'xml' ? 'application/xml' : 'application/json' });
-    const url = URL.createObjectURL(blob);
-    window.open(url, '_blank');
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (!janela) { showToast('O navegador bloqueou a aba nova -- permita pop-ups para este site.', 'error'); return; }
+    janela.document.open();
+    janela.document.write(`<title>${tipo === 'xml' ? 'XML' : 'Resposta'} — Proposta ${idProposta}</title><pre style="white-space:pre-wrap;word-break:break-word;font-family:monospace;font-size:13px;padding:16px">${texto.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`);
+    janela.document.close();
   } catch (e) {
+    if (janela) { janela.document.open(); janela.document.write('Erro: ' + e.message); janela.document.close(); }
     showToast(`Erro ao carregar ${tipo}: ` + e.message, 'error');
   }
 }
@@ -14160,12 +14170,32 @@ function sisserRenderCampos(containerId, lista, prefill, faltantes) {
 }
 
 async function sisserAbrirItem(itemId, idProposta) {
+  _sisserItemModalAtual = { itemId: Number(itemId), idProposta: Number(idProposta) };
+  document.getElementById('sisser-modal-id-proposta').textContent = idProposta;
+  document.getElementById('sisser-modal-resultado').innerHTML = '';
+
+  const item = _sisserItensAtual.find(x => x.id === Number(itemId));
+  if (item && item.tem_payload_pronto) {
+    // Item veio de importação de XML -- mostra os valores REAIS que vão ser
+    // enviados (não o prefill genérico de gestao_propostas) e destaca o
+    // campo exato que tem aviso de validação, pra dar pra corrigir direto.
+    try {
+      const r = await api('GET', `/sisser/homologacao/itens/${itemId}/payload-pronto`);
+      document.getElementById('sisser-modal-ctx-municipio').textContent = '—';
+      document.getElementById('sisser-modal-ctx-cultura').textContent = '—';
+      document.getElementById('sisser-modal-ctx-status').textContent = 'Importado de XML';
+      sisserPreencherModalComPayload(r.payload, r.avisos || []);
+      openModal('modal-sisser-item');
+    } catch (e) {
+      showToast('Erro ao carregar dados importados: ' + e.message, 'error');
+    }
+    return;
+  }
+
   try {
     const r = await api('GET', `/sisser/propostas/${idProposta}/prefill`);
-    _sisserItemModalAtual = { itemId: Number(itemId), idProposta: Number(idProposta) };
     _sisserCars = [];
     _sisserCoberturas = [];
-    document.getElementById('sisser-modal-id-proposta').textContent = idProposta;
     document.getElementById('sisser-modal-ctx-municipio').textContent = `${r.prefill._municipio || '—'} / ${r.prefill._uf || '—'}`;
     document.getElementById('sisser-modal-ctx-cultura').textContent = `${r.prefill._cultura || '—'} ${r.prefill._safra || ''}`;
     document.getElementById('sisser-modal-ctx-status').textContent = r.prefill._status_envio_federal || '—';
@@ -14173,11 +14203,49 @@ async function sisserAbrirItem(itemId, idProposta) {
     sisserRenderCampos('sisser-campos-propriedade', SISSER_CAMPOS_PROPRIEDADE, r.prefill, r.campos_faltantes);
     sisserRenderCampos('sisser-campos-valores', SISSER_CAMPOS_VALORES, r.prefill, r.campos_faltantes);
     sisserRenderCarsECoberturas();
-    document.getElementById('sisser-modal-resultado').innerHTML = '';
+    document.getElementById('sisser-nota-car').innerHTML = '';
+    document.getElementById('sisser-nota-cobertura').innerHTML = '';
     openModal('modal-sisser-item');
   } catch (e) {
     showToast('Erro ao carregar proposta: ' + e.message, 'error');
   }
+}
+
+function _sisserDmsParaDecimal(grau, minuto, segundo, orientacao) {
+  if (grau === null || grau === undefined || minuto === null || minuto === undefined || segundo === null || segundo === undefined) return '';
+  const abs = Number(grau) + Number(minuto) / 60 + Number(segundo) / 3600;
+  return ((orientacao === 'S' || orientacao === 'W') ? -abs : abs).toFixed(6);
+}
+
+function sisserPreencherModalComPayload(payload, avisos) {
+  const prefill = Object.assign({}, payload);
+  prefill.nrDecimalLatitude = _sisserDmsParaDecimal(payload.nrGrauLatitude, payload.nrMinutoLatitude, payload.nrSegundoLatitude, payload.csOrientacaoLatitude);
+  prefill.nrDecimalLongitude = _sisserDmsParaDecimal(payload.nrGrauLongitude, payload.nrMinutoLongitude, payload.nrSegundoLongitude, payload.csOrientacaoLongitude);
+  const prog = payload.programas && payload.programas.programa && payload.programas.programa[0];
+  prefill.idProgramaSubvencao = (prog && prog.idProgramaSubvencao) || '';
+
+  const campoAvisos = {};
+  (avisos || []).forEach(a => { if (a.campo) (campoAvisos[a.campo] = campoAvisos[a.campo] || []).push(a.mensagem); });
+  const faltantes = Object.keys(campoAvisos);
+
+  const unidade = payload.unidadesSeguradas && payload.unidadesSeguradas.itensUnidadeSegurada && payload.unidadesSeguradas.itensUnidadeSegurada[0];
+  _sisserCars = unidade ? (unidade.nrCar || []).slice() : [];
+  _sisserCoberturas = unidade && unidade.coberturas ? (unidade.coberturas.cobertura || []).map(c => ({
+    cdEventoCobertura: c.cdEventoCobertura ?? '', peFranquia: c.peFranquia ?? '', vlLimiteMaximoIndenizacao: c.vlLimiteMaximoIndenizacao ?? '',
+  })) : [];
+
+  sisserRenderCampos('sisser-campos-segurado', SISSER_CAMPOS_SEGURADO, prefill, faltantes);
+  sisserRenderCampos('sisser-campos-propriedade', SISSER_CAMPOS_PROPRIEDADE, prefill, faltantes);
+  sisserRenderCampos('sisser-campos-valores', SISSER_CAMPOS_VALORES, prefill, faltantes);
+  sisserRenderCarsECoberturas();
+
+  const notaCar = campoAvisos['nrCar'];
+  document.getElementById('sisser-nota-car').innerHTML = notaCar ? `<div class="sisser-aviso-campo">⚠ ${notaCar.join('<br>⚠ ')}</div>` : '';
+  const notaCov = campoAvisos['coberturas'];
+  document.getElementById('sisser-nota-cobertura').innerHTML = notaCov ? `<div class="sisser-aviso-campo">⚠ ${notaCov.join('<br>⚠ ')}</div>` : '';
+
+  const avisoEmail = campoAvisos['nmEmail'];
+  if (avisoEmail) showToast(avisoEmail[0], 'warning');
 }
 
 function sisserFecharModalItem() {
