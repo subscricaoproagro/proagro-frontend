@@ -13887,9 +13887,30 @@ function sisserRenderListaLotes() {
       <div>
         <div class="t">Lote #${l.id}</div>
         <div class="m">${(l.criado_em || '').slice(0, 16)} · ${l.origem || ''}</div>
+        <button type="button" class="btn-sm" style="margin-top:4px;font-size:11px;padding:2px 8px;border:1px solid #fca5a5;color:#b91c1c;background:#fff" onclick="sisserExcluirLote(${l.id}, event)" title="Excluir este lote e todos os itens dele">🗑 Excluir lote</button>
       </div>
       <div class="n">${l.total} IDs<br><span style="color:var(--sr-verde)">${l.ok || 0} ok</span> · <span style="color:var(--sr-vermelho)">${l.erros || 0} erro</span></div>
     </li>`).join('');
+}
+
+async function sisserExcluirLote(loteId, ev) {
+  if (ev) ev.stopPropagation();
+  if (!confirm(`Excluir o Lote #${loteId} e todos os itens dele? Esta ação não pode ser desfeita.`)) return;
+  try {
+    await api('DELETE', `/sisser/homologacao/lotes/${loteId}`);
+  } catch (e) {
+    showToast('Erro ao excluir lote: ' + e.message, 'error');
+    return;
+  }
+  showToast(`Lote #${loteId} excluído.`, 'success');
+  sisserLog(`Lote #${loteId} excluído.`);
+  if (_sisserLoteAtual === loteId) {
+    _sisserLoteAtual = null;
+    _sisserItensAtual = [];
+    document.getElementById('sisser-lote-wrap').style.display = 'none';
+    document.getElementById('sisser-sem-lote').style.display = '';
+  }
+  sisserCarregarLotes();
 }
 
 async function sisserSelecionarLote(loteId) {
