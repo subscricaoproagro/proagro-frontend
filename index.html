@@ -2184,15 +2184,17 @@
     <div class="card-body">
       <p style="font-size:13px;color:var(--gray600);margin:0 0 14px">
         Envie uma planilha (.xlsx ou .csv) com uma coluna de <b>CPF/CNPJ</b> e uma de <b>valor da subvenção pretendida</b>.
-        Opcional: coluna <b>Modalidade</b> por linha. Para cada linha, o sistema consulta o SISSER e mostra o saldo disponível
-        na modalidade e a diferença (disponível − pretendido). Usa o ano de exercício informado acima.
+        Para saber o ramo, inclua uma coluna <b>Cultivo</b> (ex.: Soja, Milho 2ª safra, Uva, Café): o sistema descobre a
+        modalidade pela lista do SISSER. Também aceita uma coluna <b>Modalidade</b>, ou a modalidade escolhida abaixo para a lista toda.
+        Para cada linha, o sistema mostra o saldo disponível, a diferença e o <b>total do CPF no mesmo ramo</b>
+        (várias linhas do mesmo CPF no mesmo ramo consomem o mesmo saldo). Usa o ano de exercício informado acima.
         São 3 consultas por vez, e cada uma leva de alguns segundos a ~40 s.
       </p>
       <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
         <div class="form-group" style="margin:0;min-width:260px"><label class="form-label">Planilha</label><input class="form-input" type="file" id="sisser-lote-lim-arquivo" accept=".xlsx,.xls,.csv"></div>
-        <div class="form-group" style="margin:0;min-width:200px"><label class="form-label">Modalidade (ramo) a comparar</label>
+        <div class="form-group" style="margin:0;min-width:200px"><label class="form-label">Modalidade (ramo) <span style="color:var(--gray400);font-weight:400">(se não tiver coluna Cultivo)</span></label>
           <select class="form-input" id="sisser-lote-lim-modalidade" onchange="sisserMostrarCultivosModalidade()">
-            <option value="">Selecione…</option><option>Agrícola 1</option><option>Agrícola 2</option><option>Pecuário</option><option>Aquícola</option><option>Floresta</option>
+            <option value="">Pela coluna Cultivo</option><option>Agrícola 1</option><option>Agrícola 2</option><option>Pecuário</option><option>Aquícola</option><option>Floresta</option>
           </select></div>
         <button class="btn-sm btn-green" id="sisser-lote-lim-btn" style="padding:10px 18px" onclick="sisserEnviarLoteLimite()">Processar lista</button>
       </div>
@@ -13983,7 +13985,7 @@ async function sisserAcompanharLoteLimite(loteId) {
   catch (e) { out.innerHTML = `<div class="mc-empty">❌ ${escHtml(e.message)}</div>`; return; }
   const concluido = d.status === 'concluido';
   const itens = d.itens || [];
-  const insuf = itens.filter(i => i.situacao === 'Insuficiente').length;
+  const insuf = itens.filter(i => (i.situacao_total || i.situacao) === 'Insuficiente').length;
   const erros = itens.filter(i => i.status === 'erro' || i.status === 'sem_limite').length;
   const cor = s => s === 'Insuficiente' ? 'color:#b91c1c;font-weight:600' : (s === 'Suficiente' ? 'color:#15803d;font-weight:600' : 'color:var(--gray500)');
   out.innerHTML = `
@@ -13993,12 +13995,18 @@ async function sisserAcompanharLoteLimite(loteId) {
       ${concluido ? `<button class="btn-sm btn-green" onclick="sisserBaixarLoteLimite('${loteId}')">⬇ Baixar Excel</button>` : ''}
     </div>
     <div style="max-height:520px;overflow:auto"><table class="jobs-table" style="width:100%"><thead><tr>
-      <th>Linha</th><th>CPF/CNPJ</th><th>Segurado</th><th>Modalidade</th><th style="text-align:right">Pretendido</th>
-      <th style="text-align:right">Disponível</th><th style="text-align:right">Diferença</th><th>Situação</th></tr></thead><tbody>` +
-    itens.map(i => `<tr><td>${i.linha}</td><td>${escHtml(i.doc)}</td><td>${escHtml(i.nome || '')}</td><td>${escHtml(i.modalidade || '')}</td>
+      <th>Linha</th><th>CPF/CNPJ</th><th>Segurado</th><th>Cultivo</th><th>Modalidade</th><th style="text-align:right">Pretendido</th>
+      <th style="text-align:right">Disponível</th><th style="text-align:right">Diferença da linha</th>
+      <th style="text-align:right" title="Soma de todas as linhas do mesmo CPF no mesmo ramo -- todas consomem o mesmo saldo">Total do CPF no ramo</th>
+      <th style="text-align:right">Saldo após o total</th><th>Situação</th></tr></thead><tbody>` +
+    itens.map(i => { const sit = i.situacao_total || i.situacao; return `<tr><td>${i.linha}</td><td>${escHtml(i.doc)}</td><td>${escHtml(i.nome || '')}</td>
+      <td>${escHtml(i.cultivo || '')}${i.cultivo_sisser && i.cultivo_sisser !== i.cultivo ? `<div style="font-size:11px;color:var(--gray500)">SISSER: ${escHtml(i.cultivo_sisser)}</div>` : ''}</td>
+      <td>${escHtml(i.modalidade || '')}</td>
       <td style="text-align:right">${sisserBRL(i.valor_pretendido)}</td><td style="text-align:right">${sisserBRL(i.disponivel)}</td>
       <td style="text-align:right;${cor(i.situacao)}">${sisserBRL(i.diferenca)}</td>
-      <td style="${cor(i.situacao)}">${escHtml(i.situacao || (i.status === 'pendente' ? '⏳' : (i.erro || i.status)))}</td></tr>`).join('') +
+      <td style="text-align:right">${sisserBRL(i.total_cpf_ramo)}</td>
+      <td style="text-align:right;${cor(i.situacao_total)}">${sisserBRL(i.saldo_apos_total)}</td>
+      <td style="${cor(sit)}">${escHtml(sit || (i.status === 'pendente' ? '⏳' : (i.erro || i.status)))}</td></tr>`; }).join('') +
     `</tbody></table></div>`;
   if (!concluido) _sisserLoteLimTimer = setTimeout(() => sisserAcompanharLoteLimite(loteId), 4000);
 }
