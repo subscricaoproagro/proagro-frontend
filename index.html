@@ -1954,6 +1954,7 @@
         <div class="form-group" style="margin:0"><label class="form-label">Preço mínimo da saca (R$)</label><input class="form-input" type="number" step="0.01" id="gcc-p-preco-min"></div>
         <div class="form-group" style="margin:0"><label class="form-label">Preço máximo da saca (R$)</label><input class="form-input" type="number" step="0.01" id="gcc-p-preco-max"></div>
         <div class="form-group" style="margin:0"><label class="form-label">PG máximo (sc/ha) <span style="color:var(--gray400);font-weight:400">(opcional -- teto aplicado na nova média antes dos 3 Planos, pra nenhum passar desse valor)</span></label><input class="form-input" type="number" step="0.1" id="gcc-p-pg-maximo"></div>
+        <div class="form-group" style="margin:0"><label class="form-label">Mínimo de anos com dado <span style="color:var(--gray400);font-weight:400">(opcional -- município com menos anos de rendimento válido é excluído)</span></label><select class="form-input" id="gcc-p-anos-minimos"><option value="">Sem filtro</option><option value="1">1 ano</option><option value="2">2 anos</option><option value="3">3 anos</option><option value="4">4 anos</option><option value="5">5 anos</option></select></div>
       </div>
       <label style="display:flex;align-items:center;gap:8px;margin-top:14px;cursor:pointer;font-size:13px;color:var(--gray700)">
         <input type="checkbox" id="gcc-p-excluir-recusar">
@@ -12348,9 +12349,20 @@ function gccAoMudarCulturaSafra() {
   _gccLoteId = null;
   _gccParametros = null;
   document.getElementById('gcc-status-topo').textContent = '';
+  const { cultura, safra } = gccCulturaSafra();
+  try {
+    if (cultura && safra) localStorage.setItem('gcc_cultura_safra', JSON.stringify({ cultura, safra }));
+  } catch (e) {}
 }
 
 function gccInit() {
+  try {
+    const salvo = JSON.parse(localStorage.getItem('gcc_cultura_safra') || 'null');
+    if (salvo && salvo.cultura && salvo.safra) {
+      document.getElementById('gcc-cultura').value = salvo.cultura;
+      document.getElementById('gcc-safra').value = salvo.safra;
+    }
+  } catch (e) {}
   gccMostrarEtapa('upload');
   const ufsAtuacao = document.getElementById('gcc-p-ufs-atuacao');
   if (ufsAtuacao && !ufsAtuacao.dataset.pronto) {
@@ -12422,8 +12434,6 @@ function gccMostrarEtapa(nome) {
   const tab = document.getElementById('gcc-tab-' + nome);
   if (etapa) etapa.style.display = '';
   if (tab) tab.classList.add('active');
-  const { cultura, safra } = gccCulturaSafra();
-  if (!cultura || !safra) return;
   if (nome === 'parametros') gccCarregarParametros();
   if (nome === 'revisao') gccCarregarMunicipios(1);
   if (nome === 'historico') gccCarregarHistorico();
@@ -12515,6 +12525,7 @@ async function gccCarregarParametros() {
     document.getElementById('gcc-p-preco-min').value = p.preco_saca_min ?? '';
     document.getElementById('gcc-p-preco-max').value = p.preco_saca_max ?? '';
     document.getElementById('gcc-p-pg-maximo').value = p.pg_maximo_sc_ha ?? '';
+    document.getElementById('gcc-p-anos-minimos').value = p.anos_minimos_dados ?? '';
     document.getElementById('gcc-p-excluir-recusar').checked = !!p.excluir_recusar;
 
     const tbodyPlanos = document.getElementById('gcc-p-planos-tbody');
@@ -12568,6 +12579,7 @@ function gccLerParametrosDaTela() {
     preco_saca_min: num('gcc-p-preco-min'),
     preco_saca_max: num('gcc-p-preco-max'),
     pg_maximo_sc_ha: num('gcc-p-pg-maximo'),
+    anos_minimos_dados: (() => { const v = document.getElementById('gcc-p-anos-minimos').value; return v === '' ? null : parseInt(v, 10); })(),
     excluir_recusar: document.getElementById('gcc-p-excluir-recusar').checked,
   };
 }
@@ -12712,13 +12724,13 @@ async function gccGerar() {
   }
 }
 
+// Histórico sempre mostra TODAS as gerações, de todas as culturas/safras --
+// não depende dos campos Cultura/Safra do topo estarem preenchidos.
 async function gccCarregarHistorico() {
-  const { cultura, safra } = gccCulturaSafra();
   const cont = document.getElementById('gcc-historico-lista');
-  if (!cultura || !safra) { cont.innerHTML = '<div class="mc-empty">Informe a cultura e a safra.</div>'; return; }
   cont.innerHTML = '<div class="mc-empty">Carregando…</div>';
   try {
-    const r = await api('GET', `/condicoes-comerciais/geracoes/${encodeURIComponent(cultura)}/${encodeURIComponent(safra)}`);
+    const r = await api('GET', `/condicoes-comerciais/geracoes`);
     const itens = r.itens || [];
     if (!itens.length) { cont.innerHTML = '<div class="mc-empty">Nenhuma geração ainda.</div>'; return; }
     cont.innerHTML = itens.map(it => `
@@ -12726,11 +12738,11 @@ async function gccCarregarHistorico() {
         <div style="flex-shrink:0;width:40px;height:40px;border-radius:8px;background:var(--g50);display:flex;align-items:center;justify-content:center;font-size:20px">📄</div>
         <div style="flex:1;min-width:0">
           <div style="font-weight:600;color:var(--gray900)">${it.filename}</div>
-          <div style="font-size:12px;color:var(--gray600);margin-top:2px">${it.total_municipios} municípios · ${it.overrides_aplicados} override(s) · versão de parâmetros ${it.parametros_versao}</div>
+          <div style="font-size:12px;color:var(--gray600);margin-top:2px">${it.cultura} Safra ${it.safra} · ${it.total_municipios} municípios · ${it.overrides_aplicados} override(s) · versão de parâmetros ${it.parametros_versao}</div>
           <div style="font-size:11px;color:var(--gray400);margin-top:2px">Gerado em ${dzFmtData(it.gerado_em)} por ${it.gerado_por || '—'}</div>
         </div>
-        <button class="btn-sm btn-green" onclick="gccBaixar('${it.geracao_id}','${cultura}','${safra}')" style="flex-shrink:0">⬇ Baixar</button>
-        <button class="btn-sm" onclick="gccApagarGeracao('${it.geracao_id}','${cultura}','${safra}','${(it.filename||'').replace(/'/g,'')}')" title="Apagar" style="flex-shrink:0;background:transparent;border:1px solid var(--gray200);color:var(--gray500)">🗑</button>
+        <button class="btn-sm btn-green" onclick="gccBaixar('${it.geracao_id}','${it.cultura}','${it.safra}')" style="flex-shrink:0">⬇ Baixar</button>
+        <button class="btn-sm" onclick="gccApagarGeracao('${it.geracao_id}','${it.cultura}','${it.safra}','${(it.filename||'').replace(/'/g,'')}')" title="Apagar" style="flex-shrink:0;background:transparent;border:1px solid var(--gray200);color:var(--gray500)">🗑</button>
       </div>`).join('');
   } catch (e) {
     cont.innerHTML = `<div class="mc-empty">❌ ${e.message}</div>`;
@@ -12756,9 +12768,13 @@ async function gccBaixar(geracaoId, cultura, safra) {
     });
     if (!res.ok) throw new Error('Falha ao baixar.');
     const blob = await res.blob();
+    const cd = res.headers.get('Content-Disposition') || '';
+    const mUtf8 = cd.match(/filename\*=UTF-8''([^;]+)/);
+    const mAscii = cd.match(/filename="(.+)"/);
+    const nome = mUtf8 ? decodeURIComponent(mUtf8[1]) : (mAscii ? mAscii[1] : `Condições ${cultura} Safra ${safra}.xlsx`);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = `Condições ${cultura} Safra ${safra}.xlsx`; a.click();
+    a.href = url; a.download = nome; a.click();
     URL.revokeObjectURL(url);
   } catch (e) {
     showToast(e.message, 'error');
