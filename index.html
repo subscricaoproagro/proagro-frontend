@@ -2180,6 +2180,27 @@
     </div>
   </div>
   <div class="card" style="margin-top:16px">
+    <div class="card-header"><div class="card-title">Consulta em lote: subvenção pretendida × saldo disponível</div></div>
+    <div class="card-body">
+      <p style="font-size:13px;color:var(--gray600);margin:0 0 14px">
+        Envie uma planilha (.xlsx ou .csv) com uma coluna de <b>CPF/CNPJ</b> e uma de <b>valor da subvenção pretendida</b>.
+        Opcional: coluna <b>Modalidade</b> por linha. Para cada linha, o sistema consulta o SISSER e mostra o saldo disponível
+        na modalidade e a diferença (disponível − pretendido). Usa o ano de exercício informado acima.
+        São 3 consultas por vez, e cada uma leva de alguns segundos a ~40 s.
+      </p>
+      <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+        <div class="form-group" style="margin:0;min-width:260px"><label class="form-label">Planilha</label><input class="form-input" type="file" id="sisser-lote-lim-arquivo" accept=".xlsx,.xls,.csv"></div>
+        <div class="form-group" style="margin:0;min-width:200px"><label class="form-label">Modalidade (ramo) a comparar</label>
+          <select class="form-input" id="sisser-lote-lim-modalidade" onchange="sisserMostrarCultivosModalidade()">
+            <option value="">Selecione…</option><option>Agrícola 1</option><option>Agrícola 2</option><option>Pecuário</option><option>Aquícola</option><option>Floresta</option>
+          </select></div>
+        <button class="btn-sm btn-green" id="sisser-lote-lim-btn" style="padding:10px 18px" onclick="sisserEnviarLoteLimite()">Processar lista</button>
+      </div>
+      <div id="sisser-lote-lim-cultivos" style="font-size:12px;color:var(--gray600);margin-top:8px"></div>
+      <div id="sisser-lote-lim-resultado" style="margin-top:16px"></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px">
     <div class="card-body" style="padding:16px 20px;color:var(--gray600);font-size:13px">
       <b>Envio de propostas em Produção:</b> ainda não habilitado. Por enquanto esta página faz só a consulta de limite.
     </div>
@@ -13888,23 +13909,17 @@ async function sisserConsultarLimite() {
       return;
     }
     const resp = r.resposta || {};
-    let html0 = '';
-    // Formato real observado (2026-12-17): {"transacao":{id,dataHoraExecucao,status,mensagens?},"segurados":[...]|null}
     const tr = resp.transacao || {};
-    let lista = resp.segurados || resp.lista || resp.listaRegistros || resp.limiteSegurado || (Array.isArray(resp) ? resp : null);
-    if (lista && !Array.isArray(lista)) lista = [lista];
-    if (!lista && resp.vlSaldoDisponivel !== undefined) lista = [resp];
-    if (tr.id) html0 = `Transação SISSER ${escHtml(String(tr.id))} · status ${escHtml(String(tr.status || '—'))} · `;
     const msgs = (resp.mensagens || resp.listaMensagens || tr.mensagens || tr.listaMensagens || []).map(m => typeof m === 'object' ? `[${m.codigo || ''}] ${m.descricao || JSON.stringify(m)}` : String(m));
-    const brl = v => (v === undefined || v === null || v === '') ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-    let html = `<div style="font-size:12px;color:var(--gray500);margin-bottom:8px">${html0}HTTP ${r.status_http} · ${r.duracao_s}s</div>`;
+    const mods = await sisserCultivosPorModalidade();
+    let html = `<div style="font-size:12px;color:var(--gray500);margin-bottom:8px">${tr.id ? `Transação SISSER ${escHtml(String(tr.id))} · status ${escHtml(String(tr.status || '—'))} · ` : ''}HTTP ${r.status_http} · ${r.duracao_s}s</div>`;
     if (msgs.length) html += `<div style="border:1px solid ${r.ok ? '#fde68a' : '#fca5a5'};background:${r.ok ? '#fffbeb' : '#fef2f2'};border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:10px">${msgs.map(escHtml).join('<br>')}</div>`;
-    if (lista && lista.length) {
-      html += `<table class="jobs-table" style="width:100%"><thead><tr><th>Segurado</th><th>Ano</th><th>Modalidade</th><th style="text-align:right">Saldo comprometido</th><th style="text-align:right">Saldo disponível</th></tr></thead><tbody>` +
-        lista.map(it => {
-          const sub = Array.isArray(it.limiteSegurado) ? it.limiteSegurado : [it];
-          return sub.map(s => `<tr><td>${escHtml(it.nmSegurado || '')}<div style="font-size:11px;color:var(--gray500)">${escHtml(String(it.nrCpfCnpjSegurado || doc))}</div></td><td>${escHtml(String(it.anPeriodoExercicio || ano))}</td><td>${escHtml(s.dsModalidade || it.dsModalidade || '—')}</td><td style="text-align:right">${brl(s.vlSaldoComprometido ?? it.vlSaldoComprometido)}</td><td style="text-align:right;font-weight:600">${brl(s.vlSaldoDisponivel ?? it.vlSaldoDisponivel)}</td></tr>`).join('');
-        }).join('') + `</tbody></table>`;
+    const limites = r.limites || [];
+    if (limites.length) {
+      html += `<div style="font-size:14px;font-weight:600;margin-bottom:8px">${escHtml(r.nome || '')} <span style="font-weight:400;color:var(--gray500);font-size:12px">${escHtml(doc)} · ano ${ano}</span></div>
+        <table class="jobs-table" style="width:100%"><thead><tr><th>Modalidade (ramo)</th><th>Cultivos da modalidade</th><th style="text-align:right">Saldo comprometido</th><th style="text-align:right">Saldo disponível</th></tr></thead><tbody>` +
+        limites.map(l => `<tr><td style="font-weight:600;white-space:nowrap">${escHtml(l.modalidade || '—')}</td><td style="font-size:11px;color:var(--gray600);max-width:520px">${sisserTextoCultivos(mods, l.modalidade)}</td><td style="text-align:right">${sisserBRL(l.comprometido)}</td><td style="text-align:right;font-weight:600">${sisserBRL(l.disponivel)}</td></tr>`).join('') +
+        `</tbody></table>`;
     } else if (!msgs.length) {
       html += `<div class="mc-empty">O SISSER respondeu, mas sem registros de limite para esse CPF/CNPJ e ano.</div>`;
     }
@@ -13914,6 +13929,93 @@ async function sisserConsultarLimite() {
   } finally {
     btn.disabled = false; btn.textContent = 'Consultar';
   }
+}
+
+function sisserBRL(v) {
+  return (v === undefined || v === null || v === '') ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+// Cultivos por modalidade (SISSER /culturaSubvencao, agrupado no backend). Cache na sessão.
+let _sisserModsCache = null;
+async function sisserCultivosPorModalidade() {
+  if (_sisserModsCache) return _sisserModsCache;
+  try { _sisserModsCache = (await api('GET', '/sisser/producao/culturas-por-modalidade')).modalidades || {}; }
+  catch (e) { return {}; }
+  return _sisserModsCache;
+}
+function sisserTextoCultivos(mods, modalidade) {
+  const m = (mods || {})[modalidade];
+  if (!m) return '<span style="color:var(--gray400)">—</span>';
+  return `<b>${escHtml(m.grupos.join(', '))}:</b> ${escHtml(m.cultivos.join(', '))}`;
+}
+async function sisserMostrarCultivosModalidade() {
+  const mod = document.getElementById('sisser-lote-lim-modalidade').value;
+  const el = document.getElementById('sisser-lote-lim-cultivos');
+  if (!mod) { el.innerHTML = ''; return; }
+  el.innerHTML = 'Carregando cultivos…';
+  el.innerHTML = sisserTextoCultivos(await sisserCultivosPorModalidade(), mod);
+}
+
+let _sisserLoteLimTimer = null;
+async function sisserEnviarLoteLimite() {
+  const arq = document.getElementById('sisser-lote-lim-arquivo').files[0];
+  const mod = document.getElementById('sisser-lote-lim-modalidade').value;
+  const anoEl = document.getElementById('sisser-lim-ano');
+  if (!anoEl.value) anoEl.value = new Date().getFullYear();
+  if (!arq) { showToast('Escolha a planilha.', 'error'); return; }
+  const fd = new FormData();
+  fd.append('arquivo', arq); fd.append('ano', anoEl.value); fd.append('modalidade', mod);
+  const btn = document.getElementById('sisser-lote-lim-btn');
+  btn.disabled = true;
+  try {
+    const r = await api('POST', '/sisser/producao/limite-lote', fd, true);
+    showToast(`Lista recebida: ${r.total} linha(s). Consultando o SISSER…`, 'success');
+    sisserAcompanharLoteLimite(r.lote_id);
+  } catch (e) { showToast(e.message, 'error'); }
+  finally { btn.disabled = false; }
+}
+
+async function sisserAcompanharLoteLimite(loteId) {
+  clearTimeout(_sisserLoteLimTimer);
+  const out = document.getElementById('sisser-lote-lim-resultado');
+  let d;
+  try { d = await api('GET', `/sisser/producao/limite-lote/${loteId}`); }
+  catch (e) { out.innerHTML = `<div class="mc-empty">❌ ${escHtml(e.message)}</div>`; return; }
+  const concluido = d.status === 'concluido';
+  const itens = d.itens || [];
+  const insuf = itens.filter(i => i.situacao === 'Insuficiente').length;
+  const erros = itens.filter(i => i.status === 'erro' || i.status === 'sem_limite').length;
+  const cor = s => s === 'Insuficiente' ? 'color:#b91c1c;font-weight:600' : (s === 'Suficiente' ? 'color:#15803d;font-weight:600' : 'color:var(--gray500)');
+  out.innerHTML = `
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">
+      <div style="font-size:13px"><b>${d.feitos}/${d.total}</b> consultados ${concluido ? '· ✅ concluído' : '· ⏳ consultando…'} · ano ${d.ano}
+        · <span style="color:#b91c1c">${insuf} insuficiente(s)</span> · ${erros} sem retorno/erro</div>
+      ${concluido ? `<button class="btn-sm btn-green" onclick="sisserBaixarLoteLimite('${loteId}')">⬇ Baixar Excel</button>` : ''}
+    </div>
+    <div style="max-height:520px;overflow:auto"><table class="jobs-table" style="width:100%"><thead><tr>
+      <th>Linha</th><th>CPF/CNPJ</th><th>Segurado</th><th>Modalidade</th><th style="text-align:right">Pretendido</th>
+      <th style="text-align:right">Disponível</th><th style="text-align:right">Diferença</th><th>Situação</th></tr></thead><tbody>` +
+    itens.map(i => `<tr><td>${i.linha}</td><td>${escHtml(i.doc)}</td><td>${escHtml(i.nome || '')}</td><td>${escHtml(i.modalidade || '')}</td>
+      <td style="text-align:right">${sisserBRL(i.valor_pretendido)}</td><td style="text-align:right">${sisserBRL(i.disponivel)}</td>
+      <td style="text-align:right;${cor(i.situacao)}">${sisserBRL(i.diferenca)}</td>
+      <td style="${cor(i.situacao)}">${escHtml(i.situacao || (i.status === 'pendente' ? '⏳' : (i.erro || i.status)))}</td></tr>`).join('') +
+    `</tbody></table></div>`;
+  if (!concluido) _sisserLoteLimTimer = setTimeout(() => sisserAcompanharLoteLimite(loteId), 4000);
+}
+
+async function sisserBaixarLoteLimite(loteId) {
+  if (!BACKEND_URL) { await buscarUrlSupabase(); }
+  try {
+    const res = await fetch(`${BACKEND_URL}/sisser/producao/limite-lote/${loteId}/exportar`, {
+      headers: { 'Authorization': `Bearer ${TOKEN}`, 'ngrok-skip-browser-warning': 'true' },
+    });
+    if (!res.ok) throw new Error('Falha ao baixar.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `limites_sisser_${loteId}.xlsx`; a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) { showToast(e.message, 'error'); }
 }
 
 function sisserLog(msg) {
