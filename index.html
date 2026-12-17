@@ -13995,11 +13995,11 @@ async function sisserAcompanharLoteLimite(loteId) {
       ${concluido ? `<button class="btn-sm btn-green" onclick="sisserBaixarLoteLimite('${loteId}')">⬇ Baixar Excel</button>` : ''}
     </div>
     <div style="max-height:520px;overflow:auto"><table class="jobs-table" style="width:100%"><thead><tr>
-      <th>Linha</th><th>CPF/CNPJ</th><th>Segurado</th><th>Cultivo</th><th>Modalidade</th><th style="text-align:right">Pretendido</th>
+      <th>Linha</th><th>Proposta</th><th>CPF/CNPJ</th><th>Segurado</th><th>Cultivo</th><th>Modalidade</th><th style="text-align:right">Pretendido</th>
       <th style="text-align:right">Disponível</th><th style="text-align:right">Diferença da linha</th>
       <th style="text-align:right" title="Soma de todas as linhas do mesmo CPF no mesmo ramo -- todas consomem o mesmo saldo">Total do CPF no ramo</th>
       <th style="text-align:right">Saldo após o total</th><th>Situação</th></tr></thead><tbody>` +
-    itens.map(i => { const sit = i.situacao_total || i.situacao; return `<tr><td>${i.linha}</td><td>${escHtml(i.doc)}</td><td>${escHtml(i.nome || '')}</td>
+    itens.map(i => { const sit = i.situacao_total || i.situacao; return `<tr><td>${i.linha}</td><td>${escHtml(i.id_proposta || '')}</td><td>${escHtml(i.doc)}</td><td>${escHtml(i.nome || '')}</td>
       <td>${escHtml(i.cultivo || '')}${i.cultivo_sisser && i.cultivo_sisser !== i.cultivo ? `<div style="font-size:11px;color:var(--gray500)">SISSER: ${escHtml(i.cultivo_sisser)}</div>` : ''}</td>
       <td>${escHtml(i.modalidade || '')}</td>
       <td style="text-align:right">${sisserBRL(i.valor_pretendido)}</td><td style="text-align:right">${sisserBRL(i.disponivel)}</td>
