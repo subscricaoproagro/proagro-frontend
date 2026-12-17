@@ -13869,9 +13869,18 @@ async function sisserConsultarLimite() {
   if (doc.length !== 11 && doc.length !== 14) { showToast('Informe um CPF (11 dígitos) ou CNPJ (14 dígitos).', 'error'); return; }
   const btn = document.getElementById('sisser-lim-btn');
   btn.disabled = true; btn.textContent = 'Consultando…';
-  out.innerHTML = '<div class="mc-empty">Consultando o SISSER de Produção…</div>';
+  out.innerHTML = '<div class="mc-empty">Consultando o SISSER de Produção… (ele costuma levar cerca de 40 segundos)</div>';
   try {
-    const r = await api('GET', `/sisser/producao/limite-segurado?cpf_cnpj=${doc}&ano=${ano}`);
+    // fetch direto (não api()): o SISSER leva ~40 s e api() aborta em 15 s.
+    if (!BACKEND_URL) { await buscarUrlSupabase(); }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 150000);
+    const res = await fetch(`${BACKEND_URL}/sisser/producao/limite-segurado?cpf_cnpj=${doc}&ano=${ano}`, {
+      headers: { 'Authorization': `Bearer ${TOKEN}`, 'ngrok-skip-browser-warning': 'true' }, signal: ctrl.signal,
+    }).finally(() => clearTimeout(timer));
+    if (res.status === 401) { handleLogout(); throw new Error('Sessão expirada.'); }
+    if (!res.ok) { const err = await res.json().catch(() => ({ detail: res.statusText })); throw new Error(err.detail || 'Erro desconhecido.'); }
+    const r = await res.json();
     const bruto = `<details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;color:var(--gray500)">Resposta técnica completa</summary><pre style="white-space:pre-wrap;font-size:11px;background:var(--gray50);padding:10px;border-radius:6px;max-height:320px;overflow:auto">${escHtml(JSON.stringify(r, null, 2))}</pre></details>`;
     if (!r.conexao) {
       out.innerHTML = `<div style="border:1px solid #fca5a5;background:#fef2f2;color:#991b1b;border-radius:8px;padding:12px 14px;font-size:13px">
@@ -13879,12 +13888,16 @@ async function sisserConsultarLimite() {
       return;
     }
     const resp = r.resposta || {};
-    let lista = resp.lista || resp.listaRegistros || resp.limiteSegurado || (Array.isArray(resp) ? resp : null);
+    let html0 = '';
+    // Formato real observado (2026-12-17): {"transacao":{id,dataHoraExecucao,status,mensagens?},"segurados":[...]|null}
+    const tr = resp.transacao || {};
+    let lista = resp.segurados || resp.lista || resp.listaRegistros || resp.limiteSegurado || (Array.isArray(resp) ? resp : null);
     if (lista && !Array.isArray(lista)) lista = [lista];
     if (!lista && resp.vlSaldoDisponivel !== undefined) lista = [resp];
-    const msgs = (resp.mensagens || resp.listaMensagens || []).map(m => typeof m === 'object' ? `[${m.codigo || ''}] ${m.descricao || JSON.stringify(m)}` : String(m));
+    if (tr.id) html0 = `Transação SISSER ${escHtml(String(tr.id))} · status ${escHtml(String(tr.status || '—'))} · `;
+    const msgs = (resp.mensagens || resp.listaMensagens || tr.mensagens || tr.listaMensagens || []).map(m => typeof m === 'object' ? `[${m.codigo || ''}] ${m.descricao || JSON.stringify(m)}` : String(m));
     const brl = v => (v === undefined || v === null || v === '') ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-    let html = `<div style="font-size:12px;color:var(--gray500);margin-bottom:8px">HTTP ${r.status_http} · ${r.duracao_s}s</div>`;
+    let html = `<div style="font-size:12px;color:var(--gray500);margin-bottom:8px">${html0}HTTP ${r.status_http} · ${r.duracao_s}s</div>`;
     if (msgs.length) html += `<div style="border:1px solid ${r.ok ? '#fde68a' : '#fca5a5'};background:${r.ok ? '#fffbeb' : '#fef2f2'};border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:10px">${msgs.map(escHtml).join('<br>')}</div>`;
     if (lista && lista.length) {
       html += `<table class="jobs-table" style="width:100%"><thead><tr><th>Segurado</th><th>Ano</th><th>Modalidade</th><th style="text-align:right">Saldo comprometido</th><th style="text-align:right">Saldo disponível</th></tr></thead><tbody>` +
