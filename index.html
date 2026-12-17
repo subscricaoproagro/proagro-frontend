@@ -2188,7 +2188,7 @@
         modalidade pela lista do SISSER. Também aceita uma coluna <b>Modalidade</b>, ou a modalidade escolhida abaixo para a lista toda.
         Para cada linha, o sistema mostra o saldo disponível, a diferença e o <b>total do CPF no mesmo ramo</b>
         (várias linhas do mesmo CPF no mesmo ramo consomem o mesmo saldo). Usa o ano de exercício informado acima.
-        São 3 consultas por vez, e cada uma leva de alguns segundos a ~40 s.
+        As consultas são feitas uma por vez (o SISSER recusa acesso com muitas seguidas), e cada uma leva de alguns segundos a ~40 s.
       </p>
       <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
         <div class="form-group" style="margin:0;min-width:260px"><label class="form-label">Planilha</label><input class="form-input" type="file" id="sisser-lote-lim-arquivo" accept=".xlsx,.xls,.csv"></div>
@@ -2197,6 +2197,7 @@
             <option value="">Pela coluna Cultivo</option><option>Agrícola 1</option><option>Agrícola 2</option><option>Pecuário</option><option>Aquícola</option><option>Floresta</option>
           </select></div>
         <button class="btn-sm btn-green" id="sisser-lote-lim-btn" style="padding:10px 18px" onclick="sisserEnviarLoteLimite()">Processar lista</button>
+        <button class="btn-sm" style="padding:10px 14px" onclick="sisserAbrirUltimoLoteLimite()">Abrir último lote</button>
       </div>
       <div id="sisser-lote-lim-cultivos" style="font-size:12px;color:var(--gray600);margin-top:8px"></div>
       <div id="sisser-lote-lim-resultado" style="margin-top:16px"></div>
@@ -13983,7 +13984,8 @@ async function sisserAcompanharLoteLimite(loteId) {
   let d;
   try { d = await api('GET', `/sisser/producao/limite-lote/${loteId}`); }
   catch (e) { out.innerHTML = `<div class="mc-empty">❌ ${escHtml(e.message)}</div>`; return; }
-  const concluido = d.status === 'concluido';
+  const concluido = d.status === 'concluido' || d.status === 'interrompido';
+  const reproc = (d.itens || []).filter(i => (i.status === 'erro' || i.status === 'sem_limite') && i.modalidade && !(i.erro || '').startsWith('Cultivo')).length;
   const itens = d.itens || [];
   const insuf = itens.filter(i => (i.situacao_total || i.situacao) === 'Insuficiente').length;
   const erros = itens.filter(i => i.status === 'erro' || i.status === 'sem_limite').length;
@@ -13993,7 +13995,9 @@ async function sisserAcompanharLoteLimite(loteId) {
       <div style="font-size:13px"><b>${d.feitos}/${d.total}</b> consultados ${concluido ? '· ✅ concluído' : '· ⏳ consultando…'} · ano ${d.ano}
         · <span style="color:#b91c1c">${insuf} insuficiente(s)</span> · ${erros} sem retorno/erro</div>
       ${concluido ? `<button class="btn-sm btn-green" onclick="sisserBaixarLoteLimite('${loteId}')">⬇ Baixar Excel</button>` : ''}
+      ${concluido && reproc ? `<button class="btn-sm" style="border:1px solid #f59e0b;color:#92400e;background:#fffbeb" onclick="sisserReprocessarLoteLimite('${loteId}', ${reproc})">🔄 Reprocessar sem retorno (${reproc})</button>` : ''}
     </div>
+    ${d.interrompido_motivo ? `<div style="border:1px solid #fca5a5;background:#fef2f2;color:#991b1b;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:10px"><b>Lote interrompido:</b> ${escHtml(d.interrompido_motivo)}. As linhas restantes não foram consultadas, para não insistir com credencial recusada. Quando o acesso voltar, use "Reprocessar sem retorno".</div>` : ''}
     <div style="max-height:520px;overflow:auto"><table class="jobs-table" style="width:100%"><thead><tr>
       <th>Linha</th><th>Proposta</th><th>CPF/CNPJ</th><th>Segurado</th><th>Cultivo</th><th>Modalidade</th><th style="text-align:right">Pretendido</th>
       <th style="text-align:right">Disponível</th><th style="text-align:right">Diferença da linha</th>
@@ -14009,6 +14013,23 @@ async function sisserAcompanharLoteLimite(loteId) {
       <td style="${cor(sit)}">${escHtml(sit || (i.status === 'pendente' ? '⏳' : (i.erro || i.status)))}</td></tr>`; }).join('') +
     `</tbody></table></div>`;
   if (!concluido) _sisserLoteLimTimer = setTimeout(() => sisserAcompanharLoteLimite(loteId), 4000);
+}
+
+async function sisserReprocessarLoteLimite(loteId, n) {
+  if (!confirm(`Reprocessar ${n} linha(s) sem retorno? As consultas são feitas uma por vez e param no primeiro erro de autenticação.`)) return;
+  try {
+    const r = await api('POST', `/sisser/producao/limite-lote/${loteId}/reprocessar`);
+    showToast(`Reprocessando ${r.reprocessando} linha(s)…`, 'success');
+    sisserAcompanharLoteLimite(loteId);
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function sisserAbrirUltimoLoteLimite() {
+  try {
+    const lotes = await api('GET', '/sisser/producao/limite-lote');
+    if (!lotes.length) { showToast('Nenhum lote salvo ainda.', 'error'); return; }
+    sisserAcompanharLoteLimite(lotes[0].id);
+  } catch (e) { showToast(e.message, 'error'); }
 }
 
 async function sisserBaixarLoteLimite(loteId) {
